@@ -320,14 +320,27 @@ function buildAnthropicTools(tools) {
   return result.length > 0 ? result : undefined;
 }
 
-function thinkingBudget(request) {
+function thinkingBudget(request, maxTokens) {
+  let budget = null;
   const value = request?.reasoningBudget ?? request?.thinkingBudget;
-  if (Number.isInteger(value) && value > 0) return value;
-  const effort = String(request?.reasoningEffort ?? "").toLowerCase();
-  if (effort === "high" || effort === "xhigh" || effort === "max") return 16_000;
-  if (effort === "medium") return 8_000;
-  if (effort === "low") return 4_000;
-  return null;
+  if (Number.isInteger(value) && value > 0) {
+    budget = value;
+  } else {
+    const effort = String(request?.reasoningEffort ?? "").toLowerCase();
+    // The relay does not reliably honour budget_tokens — reasoning routinely
+    // runs well past it (a medium request with an 8,000 budget spent the full
+    // 16,384) — so the real protection is reserving enough of max_tokens for
+    // the visible answer. Cap reasoning at half of the output budget; the old
+    // 16,000 flat value left only 384 tokens for text when max_tokens was
+    // 16,384, which is exactly how a long xhigh turn died in reasoning before
+    // emitting anything.
+    if (effort === "low") budget = 4_000;
+    else if (effort === "medium") budget = 8_000;
+    else if (effort === "high" || effort === "xhigh" || effort === "max") budget = 16_000;
+  }
+  if (budget === null) return null;
+  const cap = Number.isInteger(maxTokens) && maxTokens > 0 ? Math.floor(maxTokens / 2) : budget;
+  return Math.min(budget, cap);
 }
 
 function resolveMaxTokens(request, fallback = 4096) {
@@ -399,7 +412,7 @@ export async function buildCroliFreeRequest(request = {}, context = {}) {
   if (typeof request.system === "string" && request.system.length > 0) body.system = request.system;
   const tools = buildAnthropicTools(request.tools);
   if (tools) body.tools = tools;
-  const budget = thinkingBudget(request);
+  const budget = thinkingBudget(request, body.max_tokens);
   if (budget && body.max_tokens > budget) {
     body.thinking = { type: "enabled", budget_tokens: budget };
   } else if (request.temperature !== undefined) {

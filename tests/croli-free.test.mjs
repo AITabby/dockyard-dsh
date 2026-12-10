@@ -317,6 +317,57 @@ test("a 5xx gateway failure is classified as UPSTREAM_ERROR", async () => {
   );
 });
 
+test("thinking budget never starves the visible answer (xhigh/max regression)", async () => {
+  // Regression: high/xhigh used a flat 16,000-token thinking budget against a
+  // 16,384 max_tokens, leaving only 384 tokens for visible output. A long
+  // xhigh turn on claude-opus-5.5 spent its entire output budget inside
+  // reasoning and stopped with no text at all. The budget must now stay at
+  // most half of max_tokens.
+  for (const [effort, maxTokens, expected] of [
+    ["xhigh", 16384, 8192],
+    ["high", 16384, 8192],
+    ["max", 32768, 16000],
+    ["medium", 16384, 8000],
+    ["low", 16384, 4000],
+    ["low", 8192, 4000],
+  ]) {
+    const body = await buildCroliFreeRequest({
+      model: "claude-opus-5.5",
+      reasoningEffort: effort,
+      maxTokens,
+      messages: [{ role: "user", content: "hi" }],
+    }, {});
+    assert.equal(body.thinking?.budget_tokens, expected, `${effort}/${maxTokens}`);
+    assert.ok(body.max_tokens > body.thinking.budget_tokens, `${effort}/${maxTokens} must leave room for text`);
+  }
+  const noEffort = await buildCroliFreeRequest({
+    model: "claude-opus-5.5",
+    maxTokens: 16384,
+    messages: [{ role: "user", content: "hi" }],
+  }, {});
+  assert.equal(noEffort.thinking, undefined, "no effort means no thinking block");
+});
+
+test("the bridge does not clamp Croli Free models to the 16,384 output ceiling", async () => {
+  // providerCatalogModels caps defaultMaxTokens at 16,384 for general
+  // providers. Croli Free reasoning is relay-unbounded, so opus needs its
+  // full 32,768: at 16,384 it measured finish=length with zero visible text
+  // on a from-scratch implementation task, and completed at 32,768.
+  const { createDockyardLlmAdapter } = await import("../packages/dsh-bridge/src/llm-adapter.mjs");
+  const runtime = {
+    snapshot: () => ({ providers: [{ providerId: "croli-free", accounts: [{ accountId: "croli-free-local" }] }] }),
+    listProviderIds: () => ["croli-free"],
+    getCatalog: async () => ({ models: BUILTIN_CROLI_FREE_MODELS.map((model) => ({ ...model })) }),
+    async whenPrepared() {},
+  };
+  const adapter = createDockyardLlmAdapter({ runtime });
+  const models = await adapter.listModels("croli-free");
+  const opus = models.find((model) => model.id === "claude-opus-5.5");
+  assert.equal(opus.defaultMaxTokens, 32768);
+  const luna = models.find((model) => model.id === "gpt-5.6-luna");
+  assert.equal(luna.defaultMaxTokens, 32768);
+});
+
 test("the token estimator counts CJK at one token per character", () => {
   const body = { messages: [{ role: "user", content: [{ type: "text", text: "长".repeat(10_000) }] }] };
   assert.ok(estimateCroliFreeTokens(body) >= 10_000);

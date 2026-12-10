@@ -143,9 +143,16 @@ function providerCatalogModels(providerId, catalog) {
       // DSH reserves defaultMaxTokens from the context window (messageBudget = contextWindow - defaultMaxTokens).
       // If defaultMaxTokens is too large, it starves the conversation budget and breaks compaction
       // with TargetPressureConfigError. Bound defaultMaxTokens to at most 20% of contextWindow (or 16384).
+      // Croli Free is the exception: its Anthropic-via-relay models burn most of
+      // a turn's output budget on reasoning the relay does not cap, so the
+      // 16,384 ceiling starves the visible answer (claude-opus-5.5 at xhigh
+      // measured finish=length with zero text at 16,384 and completed at
+      // 32,768). Honour the model's own maxTokens there instead.
       let defaultMaxTokens = undefined;
       if (Number.isInteger(model.maxTokens) && model.maxTokens > 0) {
-        const cap = contextWindow ? Math.max(1024, Math.min(16384, Math.floor(contextWindow * 0.2))) : 16384;
+        const cap = providerId === "croli-free"
+          ? Math.max(1024, Math.floor((contextWindow ?? model.maxTokens) * 0.2))
+          : contextWindow ? Math.max(1024, Math.min(16384, Math.floor(contextWindow * 0.2))) : 16384;
         defaultMaxTokens = Math.min(model.maxTokens, cap);
       } else if (contextWindow) {
         defaultMaxTokens = Math.min(8192, Math.floor(contextWindow * 0.2));

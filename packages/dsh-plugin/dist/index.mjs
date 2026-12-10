@@ -2622,7 +2622,7 @@ function providerCatalogModels(providerId, catalog) {
     const contextWindow = Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? model.contextWindow : void 0;
     let defaultMaxTokens = void 0;
     if (Number.isInteger(model.maxTokens) && model.maxTokens > 0) {
-      const cap = contextWindow ? Math.max(1024, Math.min(16384, Math.floor(contextWindow * 0.2))) : 16384;
+      const cap = providerId === "croli-free" ? Math.max(1024, Math.floor((contextWindow ?? model.maxTokens) * 0.2)) : contextWindow ? Math.max(1024, Math.min(16384, Math.floor(contextWindow * 0.2))) : 16384;
       defaultMaxTokens = Math.min(model.maxTokens, cap);
     } else if (contextWindow) {
       defaultMaxTokens = Math.min(8192, Math.floor(contextWindow * 0.2));
@@ -3308,7 +3308,7 @@ import { homedir as homedir2 } from "node:os";
 import { randomUUID } from "node:crypto";
 var LOCK_RETRY_MS = 25;
 var LOCK_TIMEOUT_MS = 3e4;
-var LOCK_STALE_MS = 12e4;
+var LOCK_EMPTY_STALE_MS = 5e3;
 function delay(milliseconds) {
   return new Promise((resolve2) => setTimeout(resolve2, milliseconds));
 }
@@ -3370,11 +3370,17 @@ async function acquireFileLock(filePath) {
     } catch (error) {
       if (error?.code !== "EEXIST") throw error;
       try {
-        const metadata = await stat(lockPath);
-        if (Date.now() - metadata.mtimeMs > LOCK_STALE_MS) {
-          const owner = parseLockOwner(await readFile2(lockPath, "utf8").catch(() => ""));
-          if (!owner || !processIsAlive(owner.pid)) {
-            await removeLockIfOwned(lockPath, owner?.token ?? "");
+        const rawOwner = await readFile2(lockPath, "utf8");
+        const owner = parseLockOwner(rawOwner);
+        if (owner) {
+          if (!processIsAlive(owner.pid)) {
+            await removeLockIfOwned(lockPath, owner.token);
+            continue;
+          }
+        } else {
+          const metadata = await stat(lockPath);
+          if (Date.now() - metadata.mtimeMs > LOCK_EMPTY_STALE_MS) {
+            await removeLockIfOwned(lockPath, "");
             continue;
           }
         }
@@ -21696,14 +21702,20 @@ function buildAnthropicTools2(tools) {
   }));
   return result.length > 0 ? result : void 0;
 }
-function thinkingBudget2(request) {
+function thinkingBudget2(request, maxTokens) {
+  let budget = null;
   const value = request?.reasoningBudget ?? request?.thinkingBudget;
-  if (Number.isInteger(value) && value > 0) return value;
-  const effort = String(request?.reasoningEffort ?? "").toLowerCase();
-  if (effort === "high" || effort === "xhigh" || effort === "max") return 16e3;
-  if (effort === "medium") return 8e3;
-  if (effort === "low") return 4e3;
-  return null;
+  if (Number.isInteger(value) && value > 0) {
+    budget = value;
+  } else {
+    const effort = String(request?.reasoningEffort ?? "").toLowerCase();
+    if (effort === "low") budget = 4e3;
+    else if (effort === "medium") budget = 8e3;
+    else if (effort === "high" || effort === "xhigh" || effort === "max") budget = 16e3;
+  }
+  if (budget === null) return null;
+  const cap = Number.isInteger(maxTokens) && maxTokens > 0 ? Math.floor(maxTokens / 2) : budget;
+  return Math.min(budget, cap);
 }
 function resolveMaxTokens2(request, fallback = 4096) {
   const value = Number.isInteger(request.maxTokens) ? request.maxTokens : Number.isInteger(request.modelContext?.maxTokens) ? request.modelContext.maxTokens : fallback;
@@ -21759,7 +21771,7 @@ async function buildCroliFreeRequest(request = {}, context = {}) {
   if (typeof request.system === "string" && request.system.length > 0) body.system = request.system;
   const tools = buildAnthropicTools2(request.tools);
   if (tools) body.tools = tools;
-  const budget = thinkingBudget2(request);
+  const budget = thinkingBudget2(request, body.max_tokens);
   if (budget && body.max_tokens > budget) {
     body.thinking = { type: "enabled", budget_tokens: budget };
   } else if (request.temperature !== void 0) {
