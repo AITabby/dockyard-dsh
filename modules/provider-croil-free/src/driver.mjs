@@ -26,6 +26,89 @@ export function summarizeCroliFreeCandidate(candidate) {
   };
 }
 
+const QUOTA_DIAGNOSTIC = "积分在 Croli 账号的签到池中消耗（ds.croli.net）；本地代理读不到真余额，下方仅显示经代理透传的累计已用（OpenAI 口径），不是积分余额";
+const QUOTA_DIAGNOSTIC_DOWN = "积分在 Croli 账号的签到池中消耗（ds.croli.net）；本次未取到代理用量（代理未运行或网络不通），本地代理不提供积分余额查询";
+const QUOTA_DIAGNOSTIC_INVALID = "积分在 Croli 账号的签到池中消耗（ds.croli.net）；代理返回的用量数据不可用，本地代理不提供积分余额查询";
+const QUOTA_WINDOW_UNIT = "美元";
+
+function numberOrNull(value) {
+  const numeric = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+/**
+ * Read the account's cumulative usage from the OpenAI-compatible billing
+ * endpoints the Croli relay passes through. NewAPI returns a placeholder
+ * hard limit (100,000,000 USD) on the subscription endpoint, so it is not
+ * used as a real cap: only the actually-accrued total_usage is shown, as a
+ * "used so far" window rather than a remaining balance.
+ */
+export async function fetchCroliFreeUsage({ fetchImpl: fetchFn = fetch, userAgent = CROLI_FREE_USER_AGENT, baseUrl, token } = {}) {
+  if (!baseUrl || !token) return { totalUsageUsd: null, reason: "missing-credentials" };
+  const base = String(baseUrl).replace(/\/+$/u, "");
+  const headers = {
+    Accept: "application/json",
+    "x-api-key": token,
+    authorization: `Bearer ${token}`,
+    "anthropic-version": "2023-06-01",
+    "user-agent": userAgent,
+  };
+  try {
+    const [subscription, usage] = await Promise.all([
+      fetchFn(`${base}/v1/dashboard/billing/subscription`, {
+        headers,
+        signal: AbortSignal.timeout(15_000),
+      }).then(async (response) => ({ ok: response.ok, body: await response.json().catch(() => null) }))
+        .catch(() => ({ ok: false, body: null })),
+      fetchFn(`${base}/v1/dashboard/billing/usage`, {
+        headers,
+        signal: AbortSignal.timeout(15_000),
+      }).then(async (response) => ({ ok: response.ok, body: await response.json().catch(() => null) }))
+        .catch(() => ({ ok: false, body: null })),
+    ]);
+    const totalUsage = numberOrNull(usage?.body?.total_usage);
+    if (!usage.ok || totalUsage === null || totalUsage < 0) {
+      return { totalUsageUsd: null, reason: usage.ok ? "invalid" : "down" };
+    }
+    return { totalUsageUsd: totalUsage / 100, reason: null, subscriptionOk: subscription.ok };
+  } catch {
+    return { totalUsageUsd: null, reason: "down" };
+  }
+}
+
+function quotaResultFromUsage(usage, { updatedAt } = {}) {
+  const now = updatedAt ?? new Date().toISOString();
+  if (usage?.totalUsageUsd !== null && usage?.totalUsageUsd !== undefined) {
+    return {
+      quota: createQuotaSnapshot({
+        unit: QUOTA_WINDOW_UNIT,
+        source: "croli_free_billing_usage",
+        windows: [{
+          id: "croli-used",
+          name: "已用",
+          remaining: usage.totalUsageUsd,
+          limit: null,
+          unit: QUOTA_WINDOW_UNIT,
+          updatedAt: now,
+          source: "croli_free_billing_usage",
+        }],
+      }),
+      resources: {
+        quotaSource: "croli_free_billing_usage",
+        quotaUsedUsd: usage.totalUsageUsd,
+        quotaDiagnostic: QUOTA_DIAGNOSTIC,
+      },
+    };
+  }
+  return {
+    quota: createQuotaSnapshot({ unit: "credits", source: "croli_free_credits" }),
+    resources: {
+      quotaSource: "croli_free_credits",
+      quotaDiagnostic: usage?.reason === "down" || usage?.reason === "missing-credentials" ? QUOTA_DIAGNOSTIC_DOWN : QUOTA_DIAGNOSTIC_INVALID,
+    },
+  };
+}
+
 export function createCroliFreeCatalogLoader({
   fetchImpl = fetch,
   userAgent = CROLI_FREE_USER_AGENT,
@@ -149,9 +232,8 @@ export class CroliFreeDriver {
       auth: { kind: "api_key", credentialRef: ref },
       subscription: { plan: "Croli 免费积分池", status: "active", expiresAt: null },
       resources: {
-        quotaSource: "croli_free_credits",
-        quotaAvailable: false,
-        quotaDiagnostic: "积分在 Croli 账号的签到池中消耗（ds.croli.net）；本地代理不提供余额查询",
+        quotaSource: "croli_free_billing_usage",
+        quotaDiagnostic: QUOTA_DIAGNOSTIC,
         proxyBase: baseUrl,
       },
       health: { status: ACCOUNT_HEALTH.HEALTHY },
@@ -198,25 +280,43 @@ export class CroliFreeDriver {
     const discovered = await this.proxyResolver().catch(() => null);
     const baseUrl = discovered?.baseUrl ?? credential?.baseUrl ?? null;
     const token = discovered?.token ?? credential?.apiKey ?? null;
+    const usage = await fetchCroliFreeUsage({ fetchImpl: this.fetchImpl, baseUrl, token });
+    const quotaResult = quotaResultFromUsage(usage);
     return {
       health: {
         status: token ? ACCOUNT_HEALTH.HEALTHY : ACCOUNT_HEALTH.EXPIRED,
         lastCheckedAt: new Date().toISOString(),
       },
-      quota: createQuotaSnapshot({ unit: "credits", source: "croli_free_credits" }),
+      quota: quotaResult.quota,
       resources: {
         ...(account?.resources ?? {}),
-        proxyBase: baseUrl,
+        ...(baseUrl ? { proxyBase: baseUrl } : {}),
+        quotaSource: quotaResult.resources.quotaSource,
+        quotaDiagnostic: quotaResult.resources.quotaDiagnostic,
+        ...(quotaResult.resources.quotaUsedUsd !== undefined ? { quotaUsedUsd: quotaResult.resources.quotaUsedUsd } : {}),
       },
     };
   }
 
   async getQuota(account, context = {}) {
+    let credential = null;
+    if (context.secretStore && account?.auth?.credentialRef) {
+      try {
+        credential = await context.secretStore.read(account.auth.credentialRef);
+      } catch {}
+    }
+    const discovered = await this.proxyResolver().catch(() => null);
+    const baseUrl = discovered?.baseUrl ?? credential?.baseUrl ?? account?.resources?.proxyBase ?? null;
+    const token = discovered?.token ?? credential?.apiKey ?? null;
+    const usage = await fetchCroliFreeUsage({ fetchImpl: this.fetchImpl, baseUrl, token });
+    const quotaResult = quotaResultFromUsage(usage);
     return {
-      quota: createQuotaSnapshot({ unit: "credits", source: "croli_free_credits" }),
+      quota: quotaResult.quota,
       resources: {
-        quotaSource: "croli_free_credits",
-        quotaDiagnostic: "积分在 Croli 账号的签到池中消耗；接口未提供余额查询",
+        quotaSource: quotaResult.resources.quotaSource,
+        quotaDiagnostic: quotaResult.resources.quotaDiagnostic,
+        ...(quotaResult.resources.quotaUsedUsd !== undefined ? { quotaUsedUsd: quotaResult.resources.quotaUsedUsd } : {}),
+        ...(baseUrl ? { proxyBase: baseUrl } : {}),
       },
     };
   }

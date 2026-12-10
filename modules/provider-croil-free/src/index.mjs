@@ -20,6 +20,7 @@ export {
   CroliFreeDriver,
   createCroliFreeCatalogLoader,
   createCroliFreeDriver,
+  fetchCroliFreeUsage,
   parseCroliFreeCatalog,
   summarizeCroliFreeCandidate,
 } from "./driver.mjs";

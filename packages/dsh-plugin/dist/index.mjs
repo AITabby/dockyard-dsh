@@ -22023,6 +22023,76 @@ function summarizeCroliFreeCandidate(candidate2) {
     quota: candidate2?.quota ?? null
   };
 }
+var QUOTA_DIAGNOSTIC = "\u79EF\u5206\u5728 Croli \u8D26\u53F7\u7684\u7B7E\u5230\u6C60\u4E2D\u6D88\u8017\uFF08ds.croli.net\uFF09\uFF1B\u672C\u5730\u4EE3\u7406\u8BFB\u4E0D\u5230\u771F\u4F59\u989D\uFF0C\u4E0B\u65B9\u4EC5\u663E\u793A\u7ECF\u4EE3\u7406\u900F\u4F20\u7684\u7D2F\u8BA1\u5DF2\u7528\uFF08OpenAI \u53E3\u5F84\uFF09\uFF0C\u4E0D\u662F\u79EF\u5206\u4F59\u989D";
+var QUOTA_DIAGNOSTIC_DOWN = "\u79EF\u5206\u5728 Croli \u8D26\u53F7\u7684\u7B7E\u5230\u6C60\u4E2D\u6D88\u8017\uFF08ds.croli.net\uFF09\uFF1B\u672C\u6B21\u672A\u53D6\u5230\u4EE3\u7406\u7528\u91CF\uFF08\u4EE3\u7406\u672A\u8FD0\u884C\u6216\u7F51\u7EDC\u4E0D\u901A\uFF09\uFF0C\u672C\u5730\u4EE3\u7406\u4E0D\u63D0\u4F9B\u79EF\u5206\u4F59\u989D\u67E5\u8BE2";
+var QUOTA_DIAGNOSTIC_INVALID = "\u79EF\u5206\u5728 Croli \u8D26\u53F7\u7684\u7B7E\u5230\u6C60\u4E2D\u6D88\u8017\uFF08ds.croli.net\uFF09\uFF1B\u4EE3\u7406\u8FD4\u56DE\u7684\u7528\u91CF\u6570\u636E\u4E0D\u53EF\u7528\uFF0C\u672C\u5730\u4EE3\u7406\u4E0D\u63D0\u4F9B\u79EF\u5206\u4F59\u989D\u67E5\u8BE2";
+var QUOTA_WINDOW_UNIT = "\u7F8E\u5143";
+function numberOrNull2(value) {
+  const numeric = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+async function fetchCroliFreeUsage({ fetchImpl: fetchFn = fetch, userAgent = CROLI_FREE_USER_AGENT, baseUrl, token } = {}) {
+  if (!baseUrl || !token) return { totalUsageUsd: null, reason: "missing-credentials" };
+  const base = String(baseUrl).replace(/\/+$/u, "");
+  const headers = {
+    Accept: "application/json",
+    "x-api-key": token,
+    authorization: `Bearer ${token}`,
+    "anthropic-version": "2023-06-01",
+    "user-agent": userAgent
+  };
+  try {
+    const [subscription, usage] = await Promise.all([
+      fetchFn(`${base}/v1/dashboard/billing/subscription`, {
+        headers,
+        signal: AbortSignal.timeout(15e3)
+      }).then(async (response) => ({ ok: response.ok, body: await response.json().catch(() => null) })).catch(() => ({ ok: false, body: null })),
+      fetchFn(`${base}/v1/dashboard/billing/usage`, {
+        headers,
+        signal: AbortSignal.timeout(15e3)
+      }).then(async (response) => ({ ok: response.ok, body: await response.json().catch(() => null) })).catch(() => ({ ok: false, body: null }))
+    ]);
+    const totalUsage = numberOrNull2(usage?.body?.total_usage);
+    if (!usage.ok || totalUsage === null || totalUsage < 0) {
+      return { totalUsageUsd: null, reason: usage.ok ? "invalid" : "down" };
+    }
+    return { totalUsageUsd: totalUsage / 100, reason: null, subscriptionOk: subscription.ok };
+  } catch {
+    return { totalUsageUsd: null, reason: "down" };
+  }
+}
+function quotaResultFromUsage(usage, { updatedAt: updatedAt2 } = {}) {
+  const now = updatedAt2 ?? (/* @__PURE__ */ new Date()).toISOString();
+  if (usage?.totalUsageUsd !== null && usage?.totalUsageUsd !== void 0) {
+    return {
+      quota: createQuotaSnapshot({
+        unit: QUOTA_WINDOW_UNIT,
+        source: "croli_free_billing_usage",
+        windows: [{
+          id: "croli-used",
+          name: "\u5DF2\u7528",
+          remaining: usage.totalUsageUsd,
+          limit: null,
+          unit: QUOTA_WINDOW_UNIT,
+          updatedAt: now,
+          source: "croli_free_billing_usage"
+        }]
+      }),
+      resources: {
+        quotaSource: "croli_free_billing_usage",
+        quotaUsedUsd: usage.totalUsageUsd,
+        quotaDiagnostic: QUOTA_DIAGNOSTIC
+      }
+    };
+  }
+  return {
+    quota: createQuotaSnapshot({ unit: "credits", source: "croli_free_credits" }),
+    resources: {
+      quotaSource: "croli_free_credits",
+      quotaDiagnostic: usage?.reason === "down" || usage?.reason === "missing-credentials" ? QUOTA_DIAGNOSTIC_DOWN : QUOTA_DIAGNOSTIC_INVALID
+    }
+  };
+}
 function createCroliFreeCatalogLoader({
   fetchImpl = fetch,
   userAgent = CROLI_FREE_USER_AGENT,
@@ -22140,9 +22210,8 @@ var CroliFreeDriver = class {
       auth: { kind: "api_key", credentialRef: ref },
       subscription: { plan: "Croli \u514D\u8D39\u79EF\u5206\u6C60", status: "active", expiresAt: null },
       resources: {
-        quotaSource: "croli_free_credits",
-        quotaAvailable: false,
-        quotaDiagnostic: "\u79EF\u5206\u5728 Croli \u8D26\u53F7\u7684\u7B7E\u5230\u6C60\u4E2D\u6D88\u8017\uFF08ds.croli.net\uFF09\uFF1B\u672C\u5730\u4EE3\u7406\u4E0D\u63D0\u4F9B\u4F59\u989D\u67E5\u8BE2",
+        quotaSource: "croli_free_billing_usage",
+        quotaDiagnostic: QUOTA_DIAGNOSTIC,
         proxyBase: baseUrl
       },
       health: { status: ACCOUNT_HEALTH.HEALTHY }
@@ -22185,24 +22254,43 @@ var CroliFreeDriver = class {
     const discovered = await this.proxyResolver().catch(() => null);
     const baseUrl = discovered?.baseUrl ?? credential?.baseUrl ?? null;
     const token = discovered?.token ?? credential?.apiKey ?? null;
+    const usage = await fetchCroliFreeUsage({ fetchImpl: this.fetchImpl, baseUrl, token });
+    const quotaResult = quotaResultFromUsage(usage);
     return {
       health: {
         status: token ? ACCOUNT_HEALTH.HEALTHY : ACCOUNT_HEALTH.EXPIRED,
         lastCheckedAt: (/* @__PURE__ */ new Date()).toISOString()
       },
-      quota: createQuotaSnapshot({ unit: "credits", source: "croli_free_credits" }),
+      quota: quotaResult.quota,
       resources: {
         ...account?.resources ?? {},
-        proxyBase: baseUrl
+        ...baseUrl ? { proxyBase: baseUrl } : {},
+        quotaSource: quotaResult.resources.quotaSource,
+        quotaDiagnostic: quotaResult.resources.quotaDiagnostic,
+        ...quotaResult.resources.quotaUsedUsd !== void 0 ? { quotaUsedUsd: quotaResult.resources.quotaUsedUsd } : {}
       }
     };
   }
   async getQuota(account, context = {}) {
+    let credential = null;
+    if (context.secretStore && account?.auth?.credentialRef) {
+      try {
+        credential = await context.secretStore.read(account.auth.credentialRef);
+      } catch {
+      }
+    }
+    const discovered = await this.proxyResolver().catch(() => null);
+    const baseUrl = discovered?.baseUrl ?? credential?.baseUrl ?? account?.resources?.proxyBase ?? null;
+    const token = discovered?.token ?? credential?.apiKey ?? null;
+    const usage = await fetchCroliFreeUsage({ fetchImpl: this.fetchImpl, baseUrl, token });
+    const quotaResult = quotaResultFromUsage(usage);
     return {
-      quota: createQuotaSnapshot({ unit: "credits", source: "croli_free_credits" }),
+      quota: quotaResult.quota,
       resources: {
-        quotaSource: "croli_free_credits",
-        quotaDiagnostic: "\u79EF\u5206\u5728 Croli \u8D26\u53F7\u7684\u7B7E\u5230\u6C60\u4E2D\u6D88\u8017\uFF1B\u63A5\u53E3\u672A\u63D0\u4F9B\u4F59\u989D\u67E5\u8BE2"
+        quotaSource: quotaResult.resources.quotaSource,
+        quotaDiagnostic: quotaResult.resources.quotaDiagnostic,
+        ...quotaResult.resources.quotaUsedUsd !== void 0 ? { quotaUsedUsd: quotaResult.resources.quotaUsedUsd } : {},
+        ...baseUrl ? { proxyBase: baseUrl } : {}
       }
     };
   }

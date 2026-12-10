@@ -10,6 +10,7 @@ import {
   createCroliFreeModule,
   createCroliFreeNativeExecutor,
   discoverCroliProxy,
+  fetchCroliFreeUsage,
   estimateCroliFreeTokens,
   parseCroliFreeCatalog,
 } from "../modules/provider-croil-free/src/index.mjs";
@@ -362,9 +363,73 @@ test("the bridge lets image input reach the Croli transport (which strips it) in
   assert.ok(events.some((chunk) => chunk.type === "finish"));
 });
 
+test("quota shows cumulative usage from the OpenAI-compatible billing endpoint, not the placeholder balance", async () => {
+  const calls = [];
+  const driver = createCroliFreeDriver({
+    proxyResolver: async () => ({ baseUrl: "http://127.0.0.1:61001/r/32e4034a3074324d", token: "tok-test", source: "test" }),
+    fetchImpl: async (url) => {
+      calls.push(String(url));
+      if (String(url).includes("/v1/dashboard/billing/usage")) {
+        return new Response(JSON.stringify({ object: "list", total_usage: 686.493 }), { status: 200 });
+      }
+      if (String(url).includes("/v1/dashboard/billing/subscription")) {
+        return new Response(JSON.stringify({
+          object: "billing_subscription", has_payment_method: true,
+          soft_limit_usd: 100000000, hard_limit_usd: 100000000,
+          system_hard_limit_usd: 100000000, access_until: 0,
+        }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    },
+  });
+  const result = await driver.getQuota(
+    { auth: { credentialRef: "ref" }, resources: { proxyBase: "http://127.0.0.1:61001/r/32e4034a3074324d" } },
+    { secretStore: { async read() { return { apiKey: "tok-test", baseUrl: "http://127.0.0.1:61001/r/32e4034a3074324d" }; } } },
+  );
+  assert.ok(calls.some((url) => url.includes("/v1/dashboard/billing/usage")), "must fetch cumulative usage");
+  assert.equal(result.quota.unit, "美元");
+  assert.equal(result.quota.windows?.length, 1);
+  const window = result.quota.windows[0];
+  assert.equal(window.name, "已用");
+  assert.ok(Math.abs(window.remaining - 6.86493) < 1e-9, `expected 6.86493, got ${window.remaining}`);
+  assert.equal(window.limit, null, "placeholder hard limit must not become a real cap");
+  assert.notEqual(result.quota.remaining ?? null, 99999993.13507);
+  assert.match(result.resources.quotaDiagnostic ?? "", /累计已用/u);
+});
+
+test("quota degrades to a plain diagnostic when the proxy is unreachable", async () => {
+  const driver = createCroliFreeDriver({
+    proxyResolver: async () => null,
+    fetchImpl: async () => { throw new Error("ECONNREFUSED"); },
+  });
+  const result = await driver.getQuota(
+    { auth: { credentialRef: "ref" }, resources: {} },
+    { secretStore: { async read() { return { apiKey: "tok-test", baseUrl: "http://127.0.0.1:61001/r/32e4034a3074324d" }; } } },
+  );
+  assert.equal(result.quota.windows?.length ?? 0, 0);
+  assert.equal(result.resources.quotaSource, "croli_free_credits");
+  assert.match(result.resources.quotaDiagnostic ?? "", /未取到代理用量|read/u);
+});
+
+test("fetchCroliFreeUsage keeps the subscription probe but never uses its placeholder limit", async () => {
+  const usage = await fetchCroliFreeUsage({
+    baseUrl: "http://127.0.0.1:61001/r/abc",
+    token: "tok-test",
+    fetchImpl: async (url) => {
+      if (String(url).includes("subscription")) {
+        return new Response(JSON.stringify({ hard_limit_usd: 100000000 }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ total_usage: 100 }), { status: 200 });
+    },
+  });
+  assert.equal(usage.totalUsageUsd, 1);
+  assert.equal(usage.reason, null);
+});
+
 test("refreshAccount rediscovers rotated proxy coordinates", async () => {
   const driver = createCroliFreeDriver({
     proxyResolver: async () => ({ baseUrl: "http://127.0.0.1:61001/r/32e4034a3074324d", token: "tok-new", source: "test" }),
+    fetchImpl: async () => new Response(JSON.stringify({ object: "list", total_usage: 686.493 }), { status: 200 }),
   });
   const result = await driver.refreshAccount(
     { auth: { credentialRef: "ref" }, resources: { proxyBase: "http://127.0.0.1:56422/r/old" } },
