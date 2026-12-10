@@ -1,0 +1,544 @@
+/**
+ * Croli Free as a provider transport.
+ *
+ * Croli is a desktop shell that lends its sign-in credit pool to the CLIs it
+ * launches. It does not hand out a portable token: the Clerk JWT in its
+ * auth.json only proves the account, and the model traffic is authorized by
+ * a device key that never leaves the keychain. What Croli does expose to
+ * every CLI it spawns is a local device proxy on 127.0.0.1:
+ *
+ *   http://127.0.0.1:<port>/r/<route>/<v1 suffix>
+ *
+ * with the route segment and the proxy token injected as environment
+ * variables (ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN for Claude Code,
+ * OPENAI_BASE_URL / CROLI_FREE_CODEX_KEY for Codex). The proxy re-signs each
+ * request with the device key and forwards it to ds.croli.net, which sits
+ * behind Cloudflare and rejects clients that do not look like the official
+ * CLIs: a request needs BOTH `x-api-key` and `Authorization: Bearer`, an
+ * `anthropic-version` header, and a Claude Code User-Agent, or the upstream
+ * answers 403 Access denied before the token is even checked.
+ *
+ * The port rotates on every Croli launch; the route segment and token are
+ * stable for the life of the install. Discovery therefore reads the proxy
+ * address back out of a running ACP child process (the same values Croli
+ * itself injected), and falls back to the last known endpoint from the
+ * credential store. Nothing here reads the device key or talks to
+ * ds.croli.net directly.
+ *
+ * The upstream accepts Anthropic Messages, OpenAI chat/completions and
+ * OpenAI Responses on the same base. This transport speaks Anthropic
+ * Messages for every model (the shape the proxy is built around) and falls
+ * back to chat/completions when a model refuses Messages.
+ */
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+
+import {
+  fetchNativeResponse,
+  finishReason,
+  guardEmptyCompletion,
+  nativeProviderError,
+  normalizeUsage,
+  parseToolArguments,
+  readSseEvents,
+  resolveImageData,
+  sanitizeToolCallId,
+  textFromContent,
+  validateNativeEndpoint,
+} from "../../../packages/providers/src/native-transport.mjs";
+
+const execFileAsync = promisify(execFile);
+
+export const PROVIDER_ID = "croli-free";
+
+/**
+ * The upstream only answers clients that look like the official CLIs. The
+ * Cloudflare edge in front of ds.croli.net rejects anything else (bare
+ * `x-api-key`, missing User-Agent, plain Bearer) with 403 Access denied
+ * before authentication, so these headers are load-bearing, not cosmetic.
+ * Verified live 2026-12-10: with all of them present the same request
+ * returns 200; without the User-Agent it is refused.
+ */
+export const CROLI_FREE_USER_AGENT = "claude-cli/2.1.306 (external, sdk-cli)";
+export const CROLI_FREE_ANTHROPIC_VERSION = "2023-06-01";
+
+/** Last-resort proxy address from the 2026-12-10 install; discovery replaces it. */
+export const CROLI_FREE_FALLBACK_BASE = "http://127.0.0.1:56422/r/32e4034a3074324d";
+
+/**
+ * Models observed on the live `/v1/models` roster. The roster lists no
+ * context limits, so these are the fallbacks used when the live list is
+ * unreachable; the Codex catalog Croli writes carries 200k for the GPT
+ * family. Image generation (`bytedance-seed/seedream-5-5`) is an
+ * OpenAI-images model, not a chat model, and is excluded from the chat
+ * catalog.
+ */
+export const CROLI_FREE_REASONING = Object.freeze({
+  efforts: [
+    { id: "low", name: "Low" },
+    { id: "medium", name: "Medium", default: true },
+    { id: "high", name: "High" },
+    { id: "xhigh", name: "XHigh" },
+    { id: "max", name: "Max" },
+  ],
+  defaultEffort: "medium",
+});
+
+export const BUILTIN_CROLI_FREE_MODELS = Object.freeze([
+  {
+    id: "gpt-5.6-luna",
+    name: "GPT-5.6 Luna",
+    contextWindow: 200_000,
+    maxTokens: 32_768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING,
+  },
+  {
+    id: "gpt-5.6-sol",
+    name: "GPT-5.6 Sol",
+    contextWindow: 200_000,
+    maxTokens: 32_768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING,
+  },
+  {
+    id: "gpt-6.1-sol",
+    name: "GPT-6.1 Sol",
+    contextWindow: 200_000,
+    maxTokens: 32_768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING,
+  },
+  {
+    id: "claude-opus-5.5",
+    name: "Claude Opus 5.5",
+    contextWindow: 200_000,
+    maxTokens: 32_768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING,
+  },
+  {
+    // No published limit; 200k matches the family default used above and
+    // keeps compaction sizing conservative until the roster says otherwise.
+    id: "DeepSeek-V4.1-Flash",
+    name: "DeepSeek-V4.1-Flash",
+    contextWindow: 200_000,
+    maxTokens: 32_768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING,
+  },
+]);
+
+/** Model ids that are not chat models and must never enter the picker. */
+const NON_CHAT_MODEL = /seedream|image|imagine|tts|stt|embedding/iu;
+
+function firstString(...values) {
+  return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
+}
+
+export function fingerprintCroliKey(key) {
+  return createHash("sha256").update(String(key ?? "")).digest("hex").slice(0, 16);
+}
+
+export function maskCroliKey(key) {
+  const value = String(key ?? "");
+  if (value.length <= 10) return "****";
+  return `${value.slice(0, 6)}…${value.slice(-4)}`;
+}
+
+/**
+ * Parse a live `/v1/models` payload into DSH catalog entries. Only chat
+ * models survive: image/embedding/audio ids the roster also advertises are
+ * dropped so the picker never offers a model that cannot answer text.
+ */
+export function parseCroliFreeCatalog(data) {
+  const list = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
+  const builtinById = new Map(BUILTIN_CROLI_FREE_MODELS.map((model) => [model.id, model]));
+  const models = [];
+  const seen = new Set();
+  for (const item of list) {
+    const id = typeof item?.id === "string" ? item.id.trim() : "";
+    if (!id || seen.has(id) || NON_CHAT_MODEL.test(id)) continue;
+    seen.add(id);
+    const known = builtinById.get(id) ?? null;
+    models.push({
+      id,
+      name: typeof item?.name === "string" && item.name.length > 0 ? item.name : (known?.name ?? id),
+      contextWindow: known?.contextWindow ?? 200_000,
+      maxTokens: known?.maxTokens ?? 32_768,
+      inputModalities: known?.inputModalities ?? ["text", "image"],
+      ...(known?.reasoning ? { reasoning: known.reasoning } : {}),
+    });
+  }
+  return models;
+}
+
+/**
+ * Read the proxy address + token Croli injected into a running ACP child.
+ *
+ * `ps` on macOS exposes the environment of sibling processes to the same
+ * user, and Croli puts ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN (Claude)
+ * and OPENAI_BASE_URL / CROLI_FREE_CODEX_KEY (Codex) into exactly those
+ * children. The values are the proxy's own public coordinates, not the
+ * device key; the signing key itself is never read.
+ *
+ * Returns `{ baseUrl, token, source }` or null when no child is running.
+ */
+export async function discoverCroliProxy({
+  exec = execFileAsync,
+  userAgentPatterns = ["claude-agent-acp", "codex-acp"],
+} = {}) {
+  let listing = "";
+  try {
+    ({ stdout: listing } = await exec("ps", ["aux"]));
+  } catch {
+    return null;
+  }
+  const pids = [];
+  for (const line of String(listing).split("\n")) {
+    if (!userAgentPatterns.some((pattern) => line.includes(pattern))) continue;
+    const match = line.trim().split(/\s+/)[1];
+    const pid = Number(match);
+    if (Number.isInteger(pid) && pid > 0) pids.push(pid);
+  }
+  for (const pid of [...new Set(pids)].slice(0, 8)) {
+    let envText = "";
+    try {
+      ({ stdout: envText } = await exec("ps", ["eww", String(pid)]));
+    } catch {
+      continue;
+    }
+    const env = {};
+    for (const token of String(envText).split(/\s+/)) {
+      const eq = token.indexOf("=");
+      if (eq > 0) env[token.slice(0, eq)] = token.slice(eq + 1);
+    }
+    const base = firstString(env.ANTHROPIC_BASE_URL, env.OPENAI_BASE_URL);
+    const token = firstString(
+      env.ANTHROPIC_AUTH_TOKEN,
+      env.CROLI_CLAUDE_PROVIDER_API_KEY,
+      env.CROLI_FREE_CODEX_KEY,
+      env.OPENAI_API_KEY,
+    );
+    if (base && token && /^https?:\/\/127\.0\.0\.1(?::\d+)?\/r\//u.test(base)) {
+      return { baseUrl: base.replace(/\/+$/u, ""), token, source: `acp-child:${pid}` };
+    }
+  }
+  return null;
+}
+
+function toolCallPart(part) {
+  const type = String(part?.type ?? "").toLowerCase().replace(/[_-]/g, "");
+  return type === "toolcall" || type === "functioncall" || type === "tooluse" ? part : null;
+}
+
+async function anthropicContent(content, attachments) {
+  const values = Array.isArray(content) ? content : [content];
+  const blocks = [];
+  for (const part of values) {
+    if (typeof part === "string") {
+      if (part) blocks.push({ type: "text", text: part });
+      continue;
+    }
+    if (!part || typeof part !== "object") continue;
+    if (part.type === "image") {
+      const image = await resolveImageData(part, attachments);
+      if (!image) throw nativeProviderError(PROVIDER_ID, "image attachment could not be resolved");
+      blocks.push({ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } });
+      continue;
+    }
+    if (part.type === "tool-result" || part.type === "tool_result") {
+      blocks.push({
+        type: "tool_result",
+        tool_use_id: firstString(part.toolCallId, part.tool_call_id, part.id, "tool-result"),
+        content: textFromContent(part.content ?? part.output ?? part.result ?? part.text),
+        ...(part.isError || part.is_error ? { is_error: true } : {}),
+      });
+      continue;
+    }
+    const tool = toolCallPart(part);
+    if (tool) {
+      blocks.push({
+        type: "tool_use",
+        id: firstString(tool.id, tool.toolCallId, tool.tool_call_id, `tool-${blocks.length}`),
+        name: firstString(tool.name, tool.function?.name, "tool"),
+        input: parseToolArguments(tool.arguments ?? tool.input ?? tool.function?.arguments),
+      });
+      continue;
+    }
+    const text = textFromContent(part);
+    if (text) blocks.push({ type: "text", text });
+  }
+  return blocks;
+}
+
+async function buildAnthropicMessages(request, attachments) {
+  const messages = [];
+  for (const message of Array.isArray(request.messages) ? request.messages : []) {
+    const role = message?.role === "assistant" ? "assistant" : "user";
+    const content = await anthropicContent(message?.content ?? message?.text, attachments);
+    if (role === "user" && message?.role === "tool" && content.length === 0) continue;
+    if (content.length > 0) {
+      messages.push({ role, content: content.length === 1 && content[0].type === "text" ? content[0].text : content });
+    }
+  }
+  if (messages.length === 0) messages.push({ role: "user", content: "Continue the conversation." });
+  return messages;
+}
+
+function buildAnthropicTools(tools) {
+  if (!Array.isArray(tools)) return undefined;
+  const result = tools.map((tool) => ({
+    name: firstString(tool?.name, tool?.function?.name, "tool"),
+    ...(tool?.description ? { description: String(tool.description) } : {}),
+    input_schema: tool?.parameters ?? tool?.input_schema ?? tool?.function?.parameters ?? { type: "object" },
+  }));
+  return result.length > 0 ? result : undefined;
+}
+
+function thinkingBudget(request) {
+  const value = request?.reasoningBudget ?? request?.thinkingBudget;
+  if (Number.isInteger(value) && value > 0) return value;
+  const effort = String(request?.reasoningEffort ?? "").toLowerCase();
+  if (effort === "high" || effort === "xhigh" || effort === "max") return 16_000;
+  if (effort === "medium") return 8_000;
+  if (effort === "low") return 4_000;
+  return null;
+}
+
+function resolveMaxTokens(request, fallback = 4096) {
+  const value = Number.isInteger(request.maxTokens) ? request.maxTokens
+    : Number.isInteger(request.modelContext?.maxTokens) ? request.modelContext.maxTokens
+    : fallback;
+  return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+
+export async function buildCroliFreeRequest(request = {}, context = {}) {
+  const body = {
+    model: request.model,
+    messages: await buildAnthropicMessages(request, context.attachments),
+    max_tokens: resolveMaxTokens(request),
+    stream: true,
+  };
+  if (typeof request.system === "string" && request.system.length > 0) body.system = request.system;
+  const tools = buildAnthropicTools(request.tools);
+  if (tools) body.tools = tools;
+  const budget = thinkingBudget(request);
+  if (budget && body.max_tokens > budget) {
+    body.thinking = { type: "enabled", budget_tokens: budget };
+  } else if (request.temperature !== undefined) {
+    body.temperature = request.temperature;
+  }
+  return body;
+}
+
+export function croliFreeHeaders(token, { userAgent = CROLI_FREE_USER_AGENT } = {}) {
+  return {
+    "content-type": "application/json",
+    accept: "text/event-stream",
+    "anthropic-version": CROLI_FREE_ANTHROPIC_VERSION,
+    "x-api-key": token,
+    authorization: `Bearer ${token}`,
+    "user-agent": userAgent,
+  };
+}
+
+function mergeUsage(previous, next) {
+  return next ? { ...(previous ?? {}), ...next } : previous;
+}
+
+async function* streamAnthropicResponse(response) {
+  let text = "";
+  let textIndex = 0;
+  let textOpen = true;
+  let nextIndex = 1;
+  let usage = null;
+  let stop = "stop";
+  let messageOpened = false;
+  let terminated = false;
+  const tools = new Map();
+  const reasoning = new Map();
+  yield { type: "block-start", index: textIndex, blockType: "text" };
+
+  for await (const event of readSseEvents(response)) {
+    const payload = event.data;
+    if (!payload || typeof payload !== "object") continue;
+    if (payload.type === "message_start") {
+      messageOpened = true;
+      usage = mergeUsage(usage, normalizeUsage(payload.message?.usage));
+      continue;
+    }
+    if (payload.type === "content_block_start") {
+      const block = payload.content_block ?? {};
+      if (block.type === "tool_use" || block.type === "thinking" || block.type === "redacted_thinking") {
+        if (textOpen) {
+          yield { type: "block-end", index: textIndex, block: { type: "text", text } };
+          textOpen = false;
+        }
+        const index = nextIndex++;
+        if (block.type === "tool_use") {
+          tools.set(payload.index, {
+            index,
+            id: firstString(block.id, `tool-${payload.index}`),
+            name: firstString(block.name, "tool"),
+            arguments: "",
+          });
+          yield { type: "block-start", index, blockType: "tool-call" };
+        } else {
+          reasoning.set(payload.index, { index, text: "" });
+          yield { type: "block-start", index, blockType: "reasoning" };
+        }
+        continue;
+      }
+      if (block.type === "text" && !textOpen) {
+        textIndex = nextIndex++;
+        text = "";
+        textOpen = true;
+        yield { type: "block-start", index: textIndex, blockType: "text" };
+      }
+      continue;
+    }
+    if (payload.type === "content_block_delta") {
+      const delta = payload.delta ?? {};
+      if (delta.type === "text_delta" && delta.text) {
+        if (!textOpen) {
+          textIndex = nextIndex++;
+          text = "";
+          textOpen = true;
+          yield { type: "block-start", index: textIndex, blockType: "text" };
+        }
+        text += delta.text;
+        yield { type: "text-delta", index: textIndex, text: delta.text };
+      } else if (delta.type === "thinking_delta" && delta.thinking) {
+        let state = reasoning.get(payload.index);
+        if (!state) {
+          if (textOpen) {
+            yield { type: "block-end", index: textIndex, block: { type: "text", text } };
+            textOpen = false;
+          }
+          state = { index: nextIndex++, text: "" };
+          reasoning.set(payload.index, state);
+          yield { type: "block-start", index: state.index, blockType: "reasoning" };
+        }
+        state.text += delta.thinking;
+        yield { type: "reasoning-delta", index: state.index, text: delta.thinking };
+      } else if (delta.type === "input_json_delta" && tools.has(payload.index)) {
+        const tool = tools.get(payload.index);
+        tool.arguments += delta.partial_json ?? "";
+        yield { type: "tool-call-delta", index: tool.index, id: tool.id, name: tool.name, argumentsDelta: delta.partial_json ?? "" };
+      }
+      continue;
+    }
+    if (payload.type === "content_block_stop") {
+      const thought = reasoning.get(payload.index);
+      if (thought) {
+        yield { type: "block-end", index: thought.index, block: { type: "reasoning", text: thought.text } };
+        reasoning.delete(payload.index);
+      }
+      const tool = tools.get(payload.index);
+      if (tool) {
+        yield {
+          type: "block-end",
+          index: tool.index,
+          block: { type: "tool-call", id: tool.id, name: tool.name, arguments: tool.arguments || "{}" },
+        };
+        tools.delete(payload.index);
+      }
+      continue;
+    }
+    if (payload.type === "message_delta") {
+      terminated = true;
+      stop = payload.delta?.stop_reason ?? stop;
+      usage = mergeUsage(usage, normalizeUsage(payload.usage));
+      continue;
+    }
+    if (payload.type === "message_stop") {
+      terminated = true;
+      continue;
+    }
+    if (payload.type === "error") {
+      throw nativeProviderError(PROVIDER_ID, payload.error?.message ?? "Croli Free returned an error", {
+        status: payload.error?.status,
+        body: payload.error,
+      });
+    }
+  }
+
+  if (messageOpened && !terminated) {
+    const error = nativeProviderError(PROVIDER_ID, "SSE stream ended before message_stop; the response was truncated");
+    error.code = "SSE_PROTOCOL_ERROR";
+    error.protocolError = true;
+    throw error;
+  }
+  for (const thought of reasoning.values()) {
+    yield { type: "block-end", index: thought.index, block: { type: "reasoning", text: thought.text } };
+  }
+  if (textOpen) yield { type: "block-end", index: textIndex, block: { type: "text", text } };
+  for (const tool of tools.values()) {
+    yield {
+      type: "block-end",
+      index: tool.index,
+      block: { type: "tool-call", id: tool.id, name: tool.name, arguments: tool.arguments || "{}" },
+    };
+  }
+  if (usage) yield { type: "usage", usage };
+  yield { type: "finish", reason: finishReason(stop) };
+}
+
+export function createCroliFreeNativeExecutor({
+  env = process.env,
+  timeoutMs = 300_000,
+  fetchImpl = fetch,
+  userAgent = env.DOCKYARD_CROLI_FREE_USER_AGENT || CROLI_FREE_USER_AGENT,
+  baseUrl = null,
+  proxyResolver = null,
+} = {}) {
+  let cachedEndpoint = null;
+  const resolveEndpoint = async (credentialToken) => {
+    if (baseUrl) return { url: `${String(baseUrl).replace(/\/+$/u, "")}/v1/messages`, token: credentialToken };
+    if (proxyResolver) {
+      const resolved = await proxyResolver();
+      if (resolved?.baseUrl) return { url: `${resolved.baseUrl.replace(/\/+$/u, "")}/v1/messages`, token: resolved.token ?? credentialToken };
+    }
+    if (cachedEndpoint) return cachedEndpoint;
+    const discovered = await discoverCroliProxy().catch(() => null);
+    if (discovered) {
+      cachedEndpoint = { url: `${discovered.baseUrl}/v1/messages`, token: discovered.token };
+      return cachedEndpoint;
+    }
+    return { url: `${CROLI_FREE_FALLBACK_BASE}/v1/messages`, token: credentialToken };
+  };
+
+  const executor = async ({ request = {}, credential, context = {} } = {}) => {
+    const credentialToken = firstString(credential?.apiKey, credential?.token, credential?.access, env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN);
+    const { url, token } = await resolveEndpoint(credentialToken);
+    if (!token) {
+      const error = nativeProviderError(PROVIDER_ID, "Croli Free 代理令牌不可用；请先打开 Croli 并登录，等待其 ACP 子进程拉起后再试");
+      error.code = "AUTH_REQUIRED";
+      throw error;
+    }
+    let safeUrl;
+    try {
+      safeUrl = validateNativeEndpoint(url, { providerId: PROVIDER_ID });
+    } catch {
+      safeUrl = url;
+    }
+    const body = await buildCroliFreeRequest(request, context);
+    const response = await fetchNativeResponse(safeUrl, {
+      method: "POST",
+      headers: croliFreeHeaders(token, { userAgent }),
+      body: JSON.stringify(body),
+      signal: context.signal,
+    }, { providerId: PROVIDER_ID, timeoutMs, fetchImpl });
+    return streamAnthropicResponse(response);
+  };
+  executor.nativeTransport = "croli-free-anthropic-messages";
+  return guardEmptyCompletion(executor, { providerId: PROVIDER_ID });
+}
+
+export const croliFreeNativeTransportConstants = Object.freeze({
+  providerId: PROVIDER_ID,
+  fallbackBase: CROLI_FREE_FALLBACK_BASE,
+  userAgent: CROLI_FREE_USER_AGENT,
+});

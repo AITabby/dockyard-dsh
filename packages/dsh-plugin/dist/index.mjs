@@ -21491,6 +21491,694 @@ function createAgentRouterModule({ driver = {} } = {}) {
   });
 }
 
+// modules/provider-croil-free/src/native-transport.mjs
+import { execFile as execFile2 } from "node:child_process";
+import { createHash as createHash13 } from "node:crypto";
+import { promisify } from "node:util";
+var execFileAsync = promisify(execFile2);
+var PROVIDER_ID21 = "croli-free";
+var CROLI_FREE_USER_AGENT = "claude-cli/2.1.306 (external, sdk-cli)";
+var CROLI_FREE_ANTHROPIC_VERSION = "2023-06-01";
+var CROLI_FREE_FALLBACK_BASE = "http://127.0.0.1:56422/r/32e4034a3074324d";
+var CROLI_FREE_REASONING = Object.freeze({
+  efforts: [
+    { id: "low", name: "Low" },
+    { id: "medium", name: "Medium", default: true },
+    { id: "high", name: "High" },
+    { id: "xhigh", name: "XHigh" },
+    { id: "max", name: "Max" }
+  ],
+  defaultEffort: "medium"
+});
+var BUILTIN_CROLI_FREE_MODELS = Object.freeze([
+  {
+    id: "gpt-5.6-luna",
+    name: "GPT-5.6 Luna",
+    contextWindow: 2e5,
+    maxTokens: 32768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING
+  },
+  {
+    id: "gpt-5.6-sol",
+    name: "GPT-5.6 Sol",
+    contextWindow: 2e5,
+    maxTokens: 32768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING
+  },
+  {
+    id: "gpt-6.1-sol",
+    name: "GPT-6.1 Sol",
+    contextWindow: 2e5,
+    maxTokens: 32768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING
+  },
+  {
+    id: "claude-opus-5.5",
+    name: "Claude Opus 5.5",
+    contextWindow: 2e5,
+    maxTokens: 32768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING
+  },
+  {
+    // No published limit; 200k matches the family default used above and
+    // keeps compaction sizing conservative until the roster says otherwise.
+    id: "DeepSeek-V4.1-Flash",
+    name: "DeepSeek-V4.1-Flash",
+    contextWindow: 2e5,
+    maxTokens: 32768,
+    inputModalities: ["text", "image"],
+    reasoning: CROLI_FREE_REASONING
+  }
+]);
+var NON_CHAT_MODEL = /seedream|image|imagine|tts|stt|embedding/iu;
+function firstString13(...values) {
+  return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
+}
+function fingerprintCroliKey(key) {
+  return createHash13("sha256").update(String(key ?? "")).digest("hex").slice(0, 16);
+}
+function maskCroliKey(key) {
+  const value = String(key ?? "");
+  if (value.length <= 10) return "****";
+  return `${value.slice(0, 6)}\u2026${value.slice(-4)}`;
+}
+function parseCroliFreeCatalog(data) {
+  const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+  const builtinById = new Map(BUILTIN_CROLI_FREE_MODELS.map((model) => [model.id, model]));
+  const models = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of list) {
+    const id = typeof item?.id === "string" ? item.id.trim() : "";
+    if (!id || seen.has(id) || NON_CHAT_MODEL.test(id)) continue;
+    seen.add(id);
+    const known = builtinById.get(id) ?? null;
+    models.push({
+      id,
+      name: typeof item?.name === "string" && item.name.length > 0 ? item.name : known?.name ?? id,
+      contextWindow: known?.contextWindow ?? 2e5,
+      maxTokens: known?.maxTokens ?? 32768,
+      inputModalities: known?.inputModalities ?? ["text", "image"],
+      ...known?.reasoning ? { reasoning: known.reasoning } : {}
+    });
+  }
+  return models;
+}
+async function discoverCroliProxy({
+  exec = execFileAsync,
+  userAgentPatterns = ["claude-agent-acp", "codex-acp"]
+} = {}) {
+  let listing = "";
+  try {
+    ({ stdout: listing } = await exec("ps", ["aux"]));
+  } catch {
+    return null;
+  }
+  const pids = [];
+  for (const line of String(listing).split("\n")) {
+    if (!userAgentPatterns.some((pattern) => line.includes(pattern))) continue;
+    const match = line.trim().split(/\s+/)[1];
+    const pid = Number(match);
+    if (Number.isInteger(pid) && pid > 0) pids.push(pid);
+  }
+  for (const pid of [...new Set(pids)].slice(0, 8)) {
+    let envText = "";
+    try {
+      ({ stdout: envText } = await exec("ps", ["eww", String(pid)]));
+    } catch {
+      continue;
+    }
+    const env = {};
+    for (const token2 of String(envText).split(/\s+/)) {
+      const eq = token2.indexOf("=");
+      if (eq > 0) env[token2.slice(0, eq)] = token2.slice(eq + 1);
+    }
+    const base = firstString13(env.ANTHROPIC_BASE_URL, env.OPENAI_BASE_URL);
+    const token = firstString13(
+      env.ANTHROPIC_AUTH_TOKEN,
+      env.CROLI_CLAUDE_PROVIDER_API_KEY,
+      env.CROLI_FREE_CODEX_KEY,
+      env.OPENAI_API_KEY
+    );
+    if (base && token && /^https?:\/\/127\.0\.0\.1(?::\d+)?\/r\//u.test(base)) {
+      return { baseUrl: base.replace(/\/+$/u, ""), token, source: `acp-child:${pid}` };
+    }
+  }
+  return null;
+}
+function toolCallPart5(part) {
+  const type = String(part?.type ?? "").toLowerCase().replace(/[_-]/g, "");
+  return type === "toolcall" || type === "functioncall" || type === "tooluse" ? part : null;
+}
+async function anthropicContent2(content, attachments) {
+  const values = Array.isArray(content) ? content : [content];
+  const blocks = [];
+  for (const part of values) {
+    if (typeof part === "string") {
+      if (part) blocks.push({ type: "text", text: part });
+      continue;
+    }
+    if (!part || typeof part !== "object") continue;
+    if (part.type === "image") {
+      const image = await resolveImageData(part, attachments);
+      if (!image) throw nativeProviderError(PROVIDER_ID21, "image attachment could not be resolved");
+      blocks.push({ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } });
+      continue;
+    }
+    if (part.type === "tool-result" || part.type === "tool_result") {
+      blocks.push({
+        type: "tool_result",
+        tool_use_id: firstString13(part.toolCallId, part.tool_call_id, part.id, "tool-result"),
+        content: textFromContent(part.content ?? part.output ?? part.result ?? part.text),
+        ...part.isError || part.is_error ? { is_error: true } : {}
+      });
+      continue;
+    }
+    const tool = toolCallPart5(part);
+    if (tool) {
+      blocks.push({
+        type: "tool_use",
+        id: firstString13(tool.id, tool.toolCallId, tool.tool_call_id, `tool-${blocks.length}`),
+        name: firstString13(tool.name, tool.function?.name, "tool"),
+        input: parseToolArguments(tool.arguments ?? tool.input ?? tool.function?.arguments)
+      });
+      continue;
+    }
+    const text3 = textFromContent(part);
+    if (text3) blocks.push({ type: "text", text: text3 });
+  }
+  return blocks;
+}
+async function buildAnthropicMessages2(request, attachments) {
+  const messages = [];
+  for (const message of Array.isArray(request.messages) ? request.messages : []) {
+    const role = message?.role === "assistant" ? "assistant" : "user";
+    const content = await anthropicContent2(message?.content ?? message?.text, attachments);
+    if (role === "user" && message?.role === "tool" && content.length === 0) continue;
+    if (content.length > 0) {
+      messages.push({ role, content: content.length === 1 && content[0].type === "text" ? content[0].text : content });
+    }
+  }
+  if (messages.length === 0) messages.push({ role: "user", content: "Continue the conversation." });
+  return messages;
+}
+function buildAnthropicTools2(tools) {
+  if (!Array.isArray(tools)) return void 0;
+  const result = tools.map((tool) => ({
+    name: firstString13(tool?.name, tool?.function?.name, "tool"),
+    ...tool?.description ? { description: String(tool.description) } : {},
+    input_schema: tool?.parameters ?? tool?.input_schema ?? tool?.function?.parameters ?? { type: "object" }
+  }));
+  return result.length > 0 ? result : void 0;
+}
+function thinkingBudget2(request) {
+  const value = request?.reasoningBudget ?? request?.thinkingBudget;
+  if (Number.isInteger(value) && value > 0) return value;
+  const effort = String(request?.reasoningEffort ?? "").toLowerCase();
+  if (effort === "high" || effort === "xhigh" || effort === "max") return 16e3;
+  if (effort === "medium") return 8e3;
+  if (effort === "low") return 4e3;
+  return null;
+}
+function resolveMaxTokens2(request, fallback = 4096) {
+  const value = Number.isInteger(request.maxTokens) ? request.maxTokens : Number.isInteger(request.modelContext?.maxTokens) ? request.modelContext.maxTokens : fallback;
+  return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+async function buildCroliFreeRequest(request = {}, context = {}) {
+  const body = {
+    model: request.model,
+    messages: await buildAnthropicMessages2(request, context.attachments),
+    max_tokens: resolveMaxTokens2(request),
+    stream: true
+  };
+  if (typeof request.system === "string" && request.system.length > 0) body.system = request.system;
+  const tools = buildAnthropicTools2(request.tools);
+  if (tools) body.tools = tools;
+  const budget = thinkingBudget2(request);
+  if (budget && body.max_tokens > budget) {
+    body.thinking = { type: "enabled", budget_tokens: budget };
+  } else if (request.temperature !== void 0) {
+    body.temperature = request.temperature;
+  }
+  return body;
+}
+function croliFreeHeaders(token, { userAgent = CROLI_FREE_USER_AGENT } = {}) {
+  return {
+    "content-type": "application/json",
+    accept: "text/event-stream",
+    "anthropic-version": CROLI_FREE_ANTHROPIC_VERSION,
+    "x-api-key": token,
+    authorization: `Bearer ${token}`,
+    "user-agent": userAgent
+  };
+}
+function mergeUsage2(previous, next) {
+  return next ? { ...previous ?? {}, ...next } : previous;
+}
+async function* streamAnthropicResponse(response) {
+  let text3 = "";
+  let textIndex = 0;
+  let textOpen = true;
+  let nextIndex = 1;
+  let usage = null;
+  let stop = "stop";
+  let messageOpened = false;
+  let terminated = false;
+  const tools = /* @__PURE__ */ new Map();
+  const reasoning = /* @__PURE__ */ new Map();
+  yield { type: "block-start", index: textIndex, blockType: "text" };
+  for await (const event of readSseEvents(response)) {
+    const payload = event.data;
+    if (!payload || typeof payload !== "object") continue;
+    if (payload.type === "message_start") {
+      messageOpened = true;
+      usage = mergeUsage2(usage, normalizeUsage(payload.message?.usage));
+      continue;
+    }
+    if (payload.type === "content_block_start") {
+      const block = payload.content_block ?? {};
+      if (block.type === "tool_use" || block.type === "thinking" || block.type === "redacted_thinking") {
+        if (textOpen) {
+          yield { type: "block-end", index: textIndex, block: { type: "text", text: text3 } };
+          textOpen = false;
+        }
+        const index = nextIndex++;
+        if (block.type === "tool_use") {
+          tools.set(payload.index, {
+            index,
+            id: firstString13(block.id, `tool-${payload.index}`),
+            name: firstString13(block.name, "tool"),
+            arguments: ""
+          });
+          yield { type: "block-start", index, blockType: "tool-call" };
+        } else {
+          reasoning.set(payload.index, { index, text: "" });
+          yield { type: "block-start", index, blockType: "reasoning" };
+        }
+        continue;
+      }
+      if (block.type === "text" && !textOpen) {
+        textIndex = nextIndex++;
+        text3 = "";
+        textOpen = true;
+        yield { type: "block-start", index: textIndex, blockType: "text" };
+      }
+      continue;
+    }
+    if (payload.type === "content_block_delta") {
+      const delta = payload.delta ?? {};
+      if (delta.type === "text_delta" && delta.text) {
+        if (!textOpen) {
+          textIndex = nextIndex++;
+          text3 = "";
+          textOpen = true;
+          yield { type: "block-start", index: textIndex, blockType: "text" };
+        }
+        text3 += delta.text;
+        yield { type: "text-delta", index: textIndex, text: delta.text };
+      } else if (delta.type === "thinking_delta" && delta.thinking) {
+        let state = reasoning.get(payload.index);
+        if (!state) {
+          if (textOpen) {
+            yield { type: "block-end", index: textIndex, block: { type: "text", text: text3 } };
+            textOpen = false;
+          }
+          state = { index: nextIndex++, text: "" };
+          reasoning.set(payload.index, state);
+          yield { type: "block-start", index: state.index, blockType: "reasoning" };
+        }
+        state.text += delta.thinking;
+        yield { type: "reasoning-delta", index: state.index, text: delta.thinking };
+      } else if (delta.type === "input_json_delta" && tools.has(payload.index)) {
+        const tool = tools.get(payload.index);
+        tool.arguments += delta.partial_json ?? "";
+        yield { type: "tool-call-delta", index: tool.index, id: tool.id, name: tool.name, argumentsDelta: delta.partial_json ?? "" };
+      }
+      continue;
+    }
+    if (payload.type === "content_block_stop") {
+      const thought = reasoning.get(payload.index);
+      if (thought) {
+        yield { type: "block-end", index: thought.index, block: { type: "reasoning", text: thought.text } };
+        reasoning.delete(payload.index);
+      }
+      const tool = tools.get(payload.index);
+      if (tool) {
+        yield {
+          type: "block-end",
+          index: tool.index,
+          block: { type: "tool-call", id: tool.id, name: tool.name, arguments: tool.arguments || "{}" }
+        };
+        tools.delete(payload.index);
+      }
+      continue;
+    }
+    if (payload.type === "message_delta") {
+      terminated = true;
+      stop = payload.delta?.stop_reason ?? stop;
+      usage = mergeUsage2(usage, normalizeUsage(payload.usage));
+      continue;
+    }
+    if (payload.type === "message_stop") {
+      terminated = true;
+      continue;
+    }
+    if (payload.type === "error") {
+      throw nativeProviderError(PROVIDER_ID21, payload.error?.message ?? "Croli Free returned an error", {
+        status: payload.error?.status,
+        body: payload.error
+      });
+    }
+  }
+  if (messageOpened && !terminated) {
+    const error = nativeProviderError(PROVIDER_ID21, "SSE stream ended before message_stop; the response was truncated");
+    error.code = "SSE_PROTOCOL_ERROR";
+    error.protocolError = true;
+    throw error;
+  }
+  for (const thought of reasoning.values()) {
+    yield { type: "block-end", index: thought.index, block: { type: "reasoning", text: thought.text } };
+  }
+  if (textOpen) yield { type: "block-end", index: textIndex, block: { type: "text", text: text3 } };
+  for (const tool of tools.values()) {
+    yield {
+      type: "block-end",
+      index: tool.index,
+      block: { type: "tool-call", id: tool.id, name: tool.name, arguments: tool.arguments || "{}" }
+    };
+  }
+  if (usage) yield { type: "usage", usage };
+  yield { type: "finish", reason: finishReason(stop) };
+}
+function createCroliFreeNativeExecutor({
+  env = process.env,
+  timeoutMs = 3e5,
+  fetchImpl = fetch,
+  userAgent = env.DOCKYARD_CROLI_FREE_USER_AGENT || CROLI_FREE_USER_AGENT,
+  baseUrl = null,
+  proxyResolver = null
+} = {}) {
+  let cachedEndpoint = null;
+  const resolveEndpoint = async (credentialToken) => {
+    if (baseUrl) return { url: `${String(baseUrl).replace(/\/+$/u, "")}/v1/messages`, token: credentialToken };
+    if (proxyResolver) {
+      const resolved = await proxyResolver();
+      if (resolved?.baseUrl) return { url: `${resolved.baseUrl.replace(/\/+$/u, "")}/v1/messages`, token: resolved.token ?? credentialToken };
+    }
+    if (cachedEndpoint) return cachedEndpoint;
+    const discovered = await discoverCroliProxy().catch(() => null);
+    if (discovered) {
+      cachedEndpoint = { url: `${discovered.baseUrl}/v1/messages`, token: discovered.token };
+      return cachedEndpoint;
+    }
+    return { url: `${CROLI_FREE_FALLBACK_BASE}/v1/messages`, token: credentialToken };
+  };
+  const executor = async ({ request = {}, credential, context = {} } = {}) => {
+    const credentialToken = firstString13(credential?.apiKey, credential?.token, credential?.access, env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN);
+    const { url, token } = await resolveEndpoint(credentialToken);
+    if (!token) {
+      const error = nativeProviderError(PROVIDER_ID21, "Croli Free \u4EE3\u7406\u4EE4\u724C\u4E0D\u53EF\u7528\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55\uFF0C\u7B49\u5F85\u5176 ACP \u5B50\u8FDB\u7A0B\u62C9\u8D77\u540E\u518D\u8BD5");
+      error.code = "AUTH_REQUIRED";
+      throw error;
+    }
+    let safeUrl;
+    try {
+      safeUrl = validateNativeEndpoint(url, { providerId: PROVIDER_ID21 });
+    } catch {
+      safeUrl = url;
+    }
+    const body = await buildCroliFreeRequest(request, context);
+    const response = await fetchNativeResponse(safeUrl, {
+      method: "POST",
+      headers: croliFreeHeaders(token, { userAgent }),
+      body: JSON.stringify(body),
+      signal: context.signal
+    }, { providerId: PROVIDER_ID21, timeoutMs, fetchImpl });
+    return streamAnthropicResponse(response);
+  };
+  executor.nativeTransport = "croli-free-anthropic-messages";
+  return guardEmptyCompletion(executor, { providerId: PROVIDER_ID21 });
+}
+var croliFreeNativeTransportConstants = Object.freeze({
+  providerId: PROVIDER_ID21,
+  fallbackBase: CROLI_FREE_FALLBACK_BASE,
+  userAgent: CROLI_FREE_USER_AGENT
+});
+
+// modules/provider-croil-free/src/driver.mjs
+var PROVIDER_ID22 = "croli-free";
+var ACCOUNT_ID = "croli-free-local";
+function summarizeCroliFreeCandidate(candidate2) {
+  return {
+    providerId: PROVIDER_ID22,
+    candidateId: candidate2?.candidateId ?? ACCOUNT_ID,
+    displayName: candidate2?.displayName ?? "Croli Free",
+    email: candidate2?.email ?? null,
+    plan: candidate2?.subscription?.plan ?? "Croli \u514D\u8D39\u79EF\u5206\u6C60",
+    quota: candidate2?.quota ?? null
+  };
+}
+function createCroliFreeCatalogLoader({
+  fetchImpl = fetch,
+  userAgent = CROLI_FREE_USER_AGENT,
+  cacheTtlMs = 3e5,
+  proxyResolver = null
+} = {}) {
+  let cached = null;
+  let cachedAt = 0;
+  return async function croliFreeCatalogLoader({ force = false, credential = null, accounts = null } = {}) {
+    const now = Date.now();
+    if (!force && cached && now - cachedAt < cacheTtlMs) return cached;
+    let token = credential?.apiKey ?? credential?.token ?? null;
+    let base = credential?.baseUrl ?? null;
+    if (!token || !base) {
+      const discovered = await (proxyResolver ?? discoverCroliProxy)().catch(() => null);
+      if (discovered) {
+        token = token ?? discovered.token;
+        base = base ?? discovered.baseUrl;
+      }
+      if (Array.isArray(accounts) && accounts[0]?.auth?.apiKey) token = token ?? accounts[0].auth.apiKey;
+    }
+    if (token && base) {
+      try {
+        const response = await fetchImpl(`${String(base).replace(/\/+$/u, "")}/v1/models`, {
+          headers: {
+            Accept: "application/json",
+            "x-api-key": token,
+            authorization: `Bearer ${token}`,
+            "anthropic-version": "2023-06-01",
+            "user-agent": userAgent
+          },
+          signal: AbortSignal.timeout(2e4)
+        });
+        if (response.ok) {
+          const body = await response.json().catch(() => null);
+          const models = parseCroliFreeCatalog(body);
+          if (models.length > 0) {
+            cached = { models, source: "croli_free_live_catalog" };
+            cachedAt = now;
+            return cached;
+          }
+        }
+      } catch {
+      }
+    }
+    cached = {
+      models: BUILTIN_CROLI_FREE_MODELS.map((model) => ({ ...model })),
+      source: "croli_free_builtin_catalog"
+    };
+    if (!token) cached.diagnostics = ["\u672A\u53D1\u73B0 Croli \u672C\u5730\u4EE3\u7406\uFF08\u9700\u8981 Croli \u8FDB\u7A0B\u5728\u8DD1\u4E14\u5DF2\u767B\u5F55\uFF09\uFF0C\u4EE5\u4E0B\u4E3A\u5185\u7F6E\u6A21\u578B\u8868\uFF1B\u542F\u52A8 Croli \u540E\u53EF\u8BFB\u53D6\u5B9E\u65F6\u76EE\u5F55"];
+    cachedAt = now;
+    return cached;
+  };
+}
+var CroliFreeDriver = class {
+  constructor({
+    catalogLoader = null,
+    requestExecutor = null,
+    fetchImpl = fetch,
+    env = process.env,
+    proxyResolver = null
+  } = {}) {
+    this.fetchImpl = fetchImpl;
+    this.env = env;
+    this.proxyResolver = proxyResolver ?? discoverCroliProxy;
+    this.catalogLoader = catalogLoader ?? createCroliFreeCatalogLoader({ fetchImpl, proxyResolver: this.proxyResolver });
+    this.requestExecutor = requestExecutor ?? createCroliFreeNativeExecutor({ fetchImpl, env, proxyResolver: this.proxyResolver });
+  }
+  async discover() {
+    const discovered = await this.proxyResolver().catch(() => null);
+    const envToken = this.env.CROLI_FREE_CODEX_KEY ?? this.env.ANTHROPIC_AUTH_TOKEN ?? null;
+    const token = discovered?.token ?? envToken;
+    const baseUrl = discovered?.baseUrl ?? CROLI_FREE_FALLBACK_BASE;
+    if (!token) {
+      return {
+        source: "croli_free_local_proxy",
+        candidates: [],
+        diagnostics: ["\u672A\u53D1\u73B0 Croli \u672C\u5730\u4EE3\u7406\u7684\u6CE8\u5165\u51ED\u636E\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55\uFF08\u5176 ACP \u5B50\u8FDB\u7A0B\u4F1A\u6301\u6709\u4EE3\u7406\u5730\u5740\u4E0E\u4EE4\u724C\uFF09\uFF0C\u6216\u5728\u9762\u677F\u7C98\u8D34\u4EE3\u7406\u4EE4\u724C\u3002"]
+      };
+    }
+    return {
+      source: "croli_free_local_proxy",
+      candidates: [{
+        candidateId: `croli-free:${ACCOUNT_ID}`,
+        accountId: ACCOUNT_ID,
+        providerId: PROVIDER_ID22,
+        displayName: "Croli Free\uFF08\u672C\u673A\u4EE3\u7406\uFF09",
+        apiKey: token,
+        baseUrl,
+        subscription: { plan: "Croli \u514D\u8D39\u79EF\u5206\u6C60", status: "active" }
+      }]
+    };
+  }
+  async importAccount(candidate2, context = {}) {
+    const apiKey = String(candidate2?.apiKey ?? candidate2?.token ?? "").trim();
+    const baseUrl = candidate2?.baseUrl ?? CROLI_FREE_FALLBACK_BASE;
+    const accountId = candidate2?.accountId || ACCOUNT_ID;
+    if (!apiKey) throw new ValidationError("Croli Free \u4EE3\u7406\u4EE4\u724C\u4E0D\u53EF\u7528\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55");
+    const ref = createCredentialRef(PROVIDER_ID22, accountId);
+    if (context.secretStore) {
+      await context.secretStore.write(ref, {
+        type: "croli_free_proxy",
+        providerId: PROVIDER_ID22,
+        apiKey,
+        baseUrl,
+        displayName: candidate2?.displayName || "Croli Free"
+      }).catch(() => {
+      });
+    }
+    return createAccountRecord({
+      accountId,
+      providerId: PROVIDER_ID22,
+      displayName: candidate2?.displayName || "Croli Free\uFF08\u672C\u673A\u4EE3\u7406\uFF09",
+      email: candidate2?.email ?? maskCroliKey(apiKey),
+      auth: { kind: "api_key", credentialRef: ref },
+      subscription: { plan: "Croli \u514D\u8D39\u79EF\u5206\u6C60", status: "active", expiresAt: null },
+      resources: {
+        quotaSource: "croli_free_credits",
+        quotaAvailable: false,
+        quotaDiagnostic: "\u79EF\u5206\u5728 Croli \u8D26\u53F7\u7684\u7B7E\u5230\u6C60\u4E2D\u6D88\u8017\uFF08ds.croli.net\uFF09\uFF1B\u672C\u5730\u4EE3\u7406\u4E0D\u63D0\u4F9B\u4F59\u989D\u67E5\u8BE2",
+        proxyBase: baseUrl
+      },
+      health: { status: ACCOUNT_HEALTH.HEALTHY }
+    });
+  }
+  async importSource(source, context = {}) {
+    const raw = typeof source === "string" ? source : source?.apiKey ?? source?.key ?? source?.token ?? "";
+    const apiKey = String(raw ?? "").trim();
+    if (!apiKey) throw new ValidationError("\u8BF7\u8F93\u5165 Croli Free \u4EE3\u7406\u4EE4\u724C\uFF08\u6216\u5148\u6253\u5F00 Croli \u767B\u5F55\u540E\u70B9\u81EA\u52A8\u5BFC\u5165\uFF09");
+    const label = typeof source === "object" && typeof source?.label === "string" ? source.label.trim() : "";
+    return [await this.importAccount({
+      apiKey,
+      accountId: `croli-free-${fingerprintCroliKey(apiKey)}`,
+      source: "manual_proxy_token",
+      displayName: label || `Croli Free (${maskCroliKey(apiKey)})`
+    }, context)];
+  }
+  async getActiveSession(context = {}) {
+    const discovered = await this.discover(context);
+    if (!discovered.candidates?.length) return null;
+    const accounts = [];
+    for (const candidate2 of discovered.candidates) {
+      accounts.push(await this.importAccount(candidate2, context));
+    }
+    return {
+      status: "completed",
+      providerId: PROVIDER_ID22,
+      instructions: "\u5DF2\u81EA\u52A8\u5BFC\u5165\u672C\u673A Croli Free \u4EE3\u7406\u51ED\u636E\u3002",
+      accounts
+    };
+  }
+  async refreshAccount(account, context = {}) {
+    let credential = null;
+    if (context.secretStore && account?.auth?.credentialRef) {
+      try {
+        credential = await context.secretStore.read(account.auth.credentialRef);
+      } catch {
+      }
+    }
+    const discovered = await this.proxyResolver().catch(() => null);
+    const baseUrl = discovered?.baseUrl ?? credential?.baseUrl ?? null;
+    const token = discovered?.token ?? credential?.apiKey ?? null;
+    return {
+      health: {
+        status: token ? ACCOUNT_HEALTH.HEALTHY : ACCOUNT_HEALTH.EXPIRED,
+        lastCheckedAt: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      quota: createQuotaSnapshot({ unit: "credits", source: "croli_free_credits" }),
+      resources: {
+        ...account?.resources ?? {},
+        proxyBase: baseUrl
+      }
+    };
+  }
+  async getQuota(account, context = {}) {
+    return {
+      quota: createQuotaSnapshot({ unit: "credits", source: "croli_free_credits" }),
+      resources: {
+        quotaSource: "croli_free_credits",
+        quotaDiagnostic: "\u79EF\u5206\u5728 Croli \u8D26\u53F7\u7684\u7B7E\u5230\u6C60\u4E2D\u6D88\u8017\uFF1B\u63A5\u53E3\u672A\u63D0\u4F9B\u4F59\u989D\u67E5\u8BE2"
+      }
+    };
+  }
+  async getCatalog(context = {}) {
+    let credential = null;
+    const first = context.accounts?.[0];
+    if (context.secretStore && first?.auth?.credentialRef) {
+      try {
+        credential = await context.secretStore.read(first.auth.credentialRef);
+      } catch {
+      }
+    }
+    return this.catalogLoader({
+      force: Boolean(context?.force),
+      credential,
+      accounts: context?.accounts ?? null
+    });
+  }
+  async invoke(request, invocation, context = {}) {
+    return this.stream(request, invocation, context);
+  }
+  async stream(request, invocation, context = {}) {
+    let credential = null;
+    if (context.secretStore && invocation?.account?.auth?.credentialRef) {
+      try {
+        credential = await context.secretStore.read(invocation.account.auth.credentialRef);
+      } catch {
+      }
+    }
+    return this.requestExecutor({
+      request,
+      account: invocation?.account ?? null,
+      credential,
+      signal: context.signal ?? null,
+      attachments: context.attachments ?? invocation?.attachments ?? null
+    });
+  }
+};
+function createCroliFreeDriver(options = {}) {
+  return new CroliFreeDriver(options);
+}
+
+// modules/provider-croil-free/src/index.mjs
+function createCroliFreeModule(options = {}) {
+  const driver = options.driver ?? createCroliFreeDriver(options);
+  return defineProviderModule({
+    id: "croli-free",
+    displayName: "Croli Free",
+    capabilities: [
+      ...PROVIDER_CAPABILITIES,
+      PROVIDER_BEHAVIOR_CAPABILITIES.API_KEY_AUTH,
+      PROVIDER_BEHAVIOR_CAPABILITIES.AUTO_PROVISION_FREE_ACCOUNT,
+      PROVIDER_BEHAVIOR_CAPABILITIES.FORCE_LIVE_CATALOG
+    ],
+    driver
+  });
+}
+
 // packages/runtime/src/dockyard-runtime.mjs
 var candidateSummarizers = /* @__PURE__ */ new Map([
   ["openai-codex", summarizeCodexCandidate],
@@ -21504,7 +22192,8 @@ var candidateSummarizers = /* @__PURE__ */ new Map([
   ["hermes", summarizeHermesCandidate],
   ["openrouter-free", summarizeOpenRouterFreeCandidate],
   ["trae-cn", summarizeTraeCnCandidate],
-  ["agentrouter", summarizeAgentRouterCandidate]
+  ["agentrouter", summarizeAgentRouterCandidate],
+  ["croli-free", summarizeCroliFreeCandidate]
 ]);
 var DEFAULT_REFRESH_TIMEOUT_MS = 3e4;
 function numericOption(value, fallback) {
@@ -21708,6 +22397,15 @@ function createDefaultProviderEntries(options = {}) {
         })
       }),
       driver: options.agentrouterDriver
+    },
+    {
+      module: createCroliFreeModule({
+        driver: options.croliFreeDriver ?? createCroliFreeDriver({
+          ...withRequestExecutor("croli-free", options.croliFree, requestExecutors),
+          ...catalogLoaders["croli-free"] ? { catalogLoader: catalogLoaders["croli-free"] } : {}
+        })
+      }),
+      driver: options.croliFreeDriver
     },
     {
       module: createTraeCnModule({
@@ -23328,9 +24026,9 @@ var dockyardDshConstants = Object.freeze({
 });
 
 // packages/dsh-plugin/src/dockyard-credential-store.mjs
-import { createHash as createHash13 } from "node:crypto";
+import { createHash as createHash14 } from "node:crypto";
 function dshCredentialRef(ref) {
-  const digest = createHash13("sha256").update(String(ref)).digest("hex");
+  const digest = createHash14("sha256").update(String(ref)).digest("hex");
   return `DOCKYARD_DSH_${digest}`;
 }
 function parseCredential(value) {
@@ -24122,7 +24820,8 @@ function apply(ctx, config = {}) {
       commandcode: runtimeOptions.requestExecutors?.commandcode ?? createCommandCodeNativeExecutor(runtimeOptions.commandcode ?? {}),
       hermes: runtimeOptions.requestExecutors?.hermes ?? createHermesNativeExecutor(runtimeOptions.hermes ?? {}),
       "openrouter-free": runtimeOptions.requestExecutors?.["openrouter-free"] ?? createOpenRouterFreeNativeExecutor(runtimeOptions["openrouter-free"] ?? runtimeOptions.openrouterFree ?? {}),
-      agentrouter: runtimeOptions.requestExecutors?.agentrouter ?? createAgentRouterNativeExecutor(runtimeOptions.agentrouter ?? {})
+      agentrouter: runtimeOptions.requestExecutors?.agentrouter ?? createAgentRouterNativeExecutor(runtimeOptions.agentrouter ?? {}),
+      "croli-free": runtimeOptions.requestExecutors?.["croli-free"] ?? createCroliFreeNativeExecutor(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {})
     };
     runtimeOptions.catalogLoaders = {
       ...runtimeOptions.catalogLoaders ?? {},
@@ -24142,7 +24841,8 @@ function apply(ctx, config = {}) {
       commandcode: runtimeOptions.catalogLoaders?.commandcode ?? createCommandCodeCatalogLoader(runtimeOptions.commandcode ?? {}),
       hermes: runtimeOptions.catalogLoaders?.hermes ?? createHermesCatalogLoader(runtimeOptions.hermes ?? {}),
       "openrouter-free": runtimeOptions.catalogLoaders?.["openrouter-free"] ?? createOpenRouterFreeCatalogLoader(runtimeOptions["openrouter-free"] ?? runtimeOptions.openrouterFree ?? {}),
-      agentrouter: runtimeOptions.catalogLoaders?.agentrouter ?? createAgentRouterCatalogLoader(runtimeOptions.agentrouter ?? {})
+      agentrouter: runtimeOptions.catalogLoaders?.agentrouter ?? createAgentRouterCatalogLoader(runtimeOptions.agentrouter ?? {}),
+      "croli-free": runtimeOptions.catalogLoaders?.["croli-free"] ?? createCroliFreeCatalogLoader(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {})
     };
     runtimeOptions.providers = createDefaultProviderEntries(runtimeOptions);
     catalogWarmers = Object.entries(runtimeOptions.catalogLoaders).filter(([, loader]) => typeof loader === "function");

@@ -34,6 +34,7 @@ import {
 } from "../../../modules/provider-openrouter-free/src/index.mjs";
 import { createTraeCnDriver, createTraeCnModule, summarizeTraeCnCandidate } from "../../../modules/provider-trae-cn/src/index.mjs";
 import { createAgentRouterDriver, createAgentRouterModule, summarizeAgentRouterCandidate } from "../../../modules/provider-agentrouter/src/index.mjs";
+import { createCroliFreeDriver, createCroliFreeModule, summarizeCroliFreeCandidate } from "../../../modules/provider-croil-free/src/index.mjs";
 import { redactError } from "../../providers/src/provider-utils.mjs";
 
 const candidateSummarizers = new Map([
@@ -49,6 +50,7 @@ const candidateSummarizers = new Map([
   ["openrouter-free", summarizeOpenRouterFreeCandidate],
   ["trae-cn", summarizeTraeCnCandidate],
   ["agentrouter", summarizeAgentRouterCandidate],
+  ["croli-free", summarizeCroliFreeCandidate],
 ]);
 
 // Official provider CLIs may need a network round-trip to rotate OAuth
@@ -302,6 +304,15 @@ export function createDefaultProviderEntries(options = {}) {
         }),
       }),
       driver: options.agentrouterDriver,
+    },
+    {
+      module: createCroliFreeModule({
+        driver: options.croliFreeDriver ?? createCroliFreeDriver({
+          ...withRequestExecutor("croli-free", options.croliFree, requestExecutors),
+          ...(catalogLoaders["croli-free"] ? { catalogLoader: catalogLoaders["croli-free"] } : {}),
+        }),
+      }),
+      driver: options.croliFreeDriver,
     },
     {
       module: createTraeCnModule({
