@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 
 const LOCK_RETRY_MS = 25;
 const LOCK_TIMEOUT_MS = 30_000;
-const LOCK_STALE_MS = 120_000;
+const LOCK_EMPTY_STALE_MS = 5_000;
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -68,15 +68,22 @@ async function acquireFileLock(filePath) {
     } catch (error) {
       if (error?.code !== "EEXIST") throw error;
       try {
-        const metadata = await stat(lockPath);
-        if (Date.now() - metadata.mtimeMs > LOCK_STALE_MS) {
-          const owner = parseLockOwner(await readFile(lockPath, "utf8").catch(() => ""));
-          // Never steal a lock from a live process merely because its clock did
-          // not advance while the machine slept or the process was suspended.
-          // A unique owner token also prevents a late release from deleting a
+        const rawOwner = await readFile(lockPath, "utf8");
+        const owner = parseLockOwner(rawOwner);
+        if (owner) {
+          // Reclaim locks held by dead processes immediately instead of waiting
+          // for an mtime-based stale window, while never stealing a lock from a
+          // live process even if the machine slept or the process was suspended.
+          // A unique owner token prevents a late release from deleting a
           // replacement lock.
-          if (!owner || !processIsAlive(owner.pid)) {
-            await removeLockIfOwned(lockPath, owner?.token ?? "");
+          if (!processIsAlive(owner.pid)) {
+            await removeLockIfOwned(lockPath, owner.token);
+            continue;
+          }
+        } else {
+          const metadata = await stat(lockPath);
+          if (Date.now() - metadata.mtimeMs > LOCK_EMPTY_STALE_MS) {
+            await removeLockIfOwned(lockPath, "");
             continue;
           }
         }

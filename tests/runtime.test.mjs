@@ -1263,3 +1263,28 @@ test("a quota refresh keeps an exhausted account exhausted until the balance gro
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test("JsonStateStore immediately reclaims a fresh lock held by a dead PID", async () => {
+  const home = await mkdtemp(join(tmpdir(), "dockyard-state-dead-lock-"));
+  try {
+    const stateStore = new JsonStateStore({ home });
+    await stateStore.save({ pools: { "test-provider": { policy: "manual", accounts: [] } } });
+
+    const deadPid = 99_999_999;
+    assert.throws(() => process.kill(deadPid, 0), { code: "ESRCH" });
+
+    const { writeFile, access } = await import("node:fs/promises");
+    const lockPath = `${stateStore.filePath}.lock`;
+    await writeFile(lockPath, `${deadPid} dead-token\n`, "utf8");
+
+    const startedAt = Date.now();
+    const loaded = await stateStore.load();
+    const elapsedMs = Date.now() - startedAt;
+
+    assert.equal(loaded.pools["test-provider"].policy, "manual");
+    assert.ok(elapsedMs < 2_000, `expected immediate dead-lock reclamation, took ${elapsedMs}ms`);
+    await assert.rejects(() => access(lockPath), { code: "ENOENT" });
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
