@@ -90,6 +90,14 @@ export const CROLI_FREE_CONTEXT = Object.freeze({
   "gpt-5.6-luna": 400_000,
   "gpt-6.1-sol": 600_000,
   "DeepSeek-V4.1-Flash": 800_000,
+  // Entitled on the account but not always servable: the free pool's
+  // per-account resource lists these two, yet the upstream returns
+  // "temporarily unavailable" whenever its backing pool is empty. They are
+  // kept out of the built-in roster (so the picker never offers a model that
+  // 503s) but keep their windows here for the moment they reappear in the
+  // live roster.
+  "claude-sonnet-5": 200_000,
+  "gpt-5.6-sol": 400_000,
 });
 
 export const CROLI_FREE_REASONING = Object.freeze({
