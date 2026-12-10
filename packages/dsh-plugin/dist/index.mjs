@@ -21500,6 +21500,12 @@ var PROVIDER_ID21 = "croli-free";
 var CROLI_FREE_USER_AGENT = "claude-cli/2.1.306 (external, sdk-cli)";
 var CROLI_FREE_ANTHROPIC_VERSION = "2023-06-01";
 var CROLI_FREE_FALLBACK_BASE = "http://127.0.0.1:56422/r/32e4034a3074324d";
+var CROLI_FREE_CONTEXT = Object.freeze({
+  "claude-opus-5.5": 2e5,
+  "gpt-5.6-luna": 4e5,
+  "gpt-6.1-sol": 6e5,
+  "DeepSeek-V4.1-Flash": 8e5
+});
 var CROLI_FREE_REASONING = Object.freeze({
   efforts: [
     { id: "low", name: "Low" },
@@ -21514,15 +21520,7 @@ var BUILTIN_CROLI_FREE_MODELS = Object.freeze([
   {
     id: "gpt-5.6-luna",
     name: "GPT-5.6 Luna",
-    contextWindow: 2e5,
-    maxTokens: 32768,
-    inputModalities: ["text", "image"],
-    reasoning: CROLI_FREE_REASONING
-  },
-  {
-    id: "gpt-5.6-sol",
-    name: "GPT-5.6 Sol",
-    contextWindow: 2e5,
+    contextWindow: CROLI_FREE_CONTEXT["gpt-5.6-luna"],
     maxTokens: 32768,
     inputModalities: ["text", "image"],
     reasoning: CROLI_FREE_REASONING
@@ -21530,7 +21528,7 @@ var BUILTIN_CROLI_FREE_MODELS = Object.freeze([
   {
     id: "gpt-6.1-sol",
     name: "GPT-6.1 Sol",
-    contextWindow: 2e5,
+    contextWindow: CROLI_FREE_CONTEXT["gpt-6.1-sol"],
     maxTokens: 32768,
     inputModalities: ["text", "image"],
     reasoning: CROLI_FREE_REASONING
@@ -21538,17 +21536,15 @@ var BUILTIN_CROLI_FREE_MODELS = Object.freeze([
   {
     id: "claude-opus-5.5",
     name: "Claude Opus 5.5",
-    contextWindow: 2e5,
+    contextWindow: CROLI_FREE_CONTEXT["claude-opus-5.5"],
     maxTokens: 32768,
     inputModalities: ["text", "image"],
     reasoning: CROLI_FREE_REASONING
   },
   {
-    // No published limit; 200k matches the family default used above and
-    // keeps compaction sizing conservative until the roster says otherwise.
     id: "DeepSeek-V4.1-Flash",
     name: "DeepSeek-V4.1-Flash",
-    contextWindow: 2e5,
+    contextWindow: CROLI_FREE_CONTEXT["DeepSeek-V4.1-Flash"],
     maxTokens: 32768,
     inputModalities: ["text", "image"],
     reasoning: CROLI_FREE_REASONING
@@ -21579,7 +21575,7 @@ function parseCroliFreeCatalog(data) {
     models.push({
       id,
       name: typeof item?.name === "string" && item.name.length > 0 ? item.name : known?.name ?? id,
-      contextWindow: known?.contextWindow ?? 2e5,
+      contextWindow: known?.contextWindow ?? CROLI_FREE_CONTEXT[id] ?? 2e5,
       maxTokens: known?.maxTokens ?? 32768,
       inputModalities: known?.inputModalities ?? ["text", "image"],
       ...known?.reasoning ? { reasoning: known.reasoning } : {}
@@ -21873,6 +21869,19 @@ async function* streamAnthropicResponse(response) {
   if (usage) yield { type: "usage", usage };
   yield { type: "finish", reason: finishReason(stop) };
 }
+function describeCroliFreeFailure(error, request, body) {
+  const text3 = `${error?.message ?? ""} ${typeof error?.body === "string" ? error.body : ""}`;
+  if (!/上下文长度超限|input is too long|context length/iu.test(text3)) return error;
+  const model = request?.model ?? body?.model ?? "unknown";
+  const limit = CROLI_FREE_CONTEXT[model];
+  const mapped = nativeProviderError(
+    PROVIDER_ID21,
+    `\u4F1A\u8BDD\u5DF2\u8D85\u51FA ${model} \u5728 Croli Free \u4E0A\u7684\u4E0A\u4E0B\u6587\u4E0A\u9650${limit ? `\uFF08\u5B9E\u6D4B\u7EA6 ${Math.round(limit / 1e3)}k tokens\uFF09` : ""}\uFF0C\u8BF7\u538B\u7F29\u4F1A\u8BDD\u6216\u65B0\u5EFA\u5BF9\u8BDD\u540E\u91CD\u8BD5`,
+    { status: error?.status ?? 400, code: "CONTEXT_OVERFLOW" }
+  );
+  mapped.contextOverflow = true;
+  return mapped;
+}
 function createCroliFreeNativeExecutor({
   env = process.env,
   timeoutMs = 3e5,
@@ -21911,12 +21920,17 @@ function createCroliFreeNativeExecutor({
       safeUrl = url;
     }
     const body = await buildCroliFreeRequest(request, context);
-    const response = await fetchNativeResponse(safeUrl, {
-      method: "POST",
-      headers: croliFreeHeaders(token, { userAgent }),
-      body: JSON.stringify(body),
-      signal: context.signal
-    }, { providerId: PROVIDER_ID21, timeoutMs, fetchImpl });
+    let response;
+    try {
+      response = await fetchNativeResponse(safeUrl, {
+        method: "POST",
+        headers: croliFreeHeaders(token, { userAgent }),
+        body: JSON.stringify(body),
+        signal: context.signal
+      }, { providerId: PROVIDER_ID21, timeoutMs, fetchImpl });
+    } catch (error) {
+      throw describeCroliFreeFailure(error, request, body);
+    }
     return streamAnthropicResponse(response);
   };
   executor.nativeTransport = "croli-free-anthropic-messages";

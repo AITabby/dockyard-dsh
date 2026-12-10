@@ -57,10 +57,13 @@ test("the live roster drops non-chat models and keeps the four rostered chat mod
   // 2026-12-10 live roster: 4 chat models + 1 image model (seedream).
   assert.deepEqual(ids.sort(), ["DeepSeek-V4.1-Flash", "claude-opus-5.5", "gpt-5.6-luna", "gpt-6.1-sol"]);
   assert.ok(!ids.some((id) => /seedream/u.test(id)), "image model must not enter the chat catalog");
-  for (const model of models) {
-    assert.equal(model.contextWindow, 200_000);
-    assert.ok(model.reasoning?.efforts?.length >= 3);
-  }
+  const windows = Object.fromEntries(models.map((model) => [model.id, model.contextWindow]));
+  // Measured against the live proxy on 2026-12-10; see CROLI_FREE_CONTEXT.
+  assert.equal(windows["claude-opus-5.5"], 200_000);
+  assert.equal(windows["gpt-5.6-luna"], 400_000);
+  assert.equal(windows["gpt-6.1-sol"], 600_000);
+  assert.equal(windows["DeepSeek-V4.1-Flash"], 800_000);
+  for (const model of models) assert.ok(model.reasoning?.efforts?.length >= 3);
 });
 
 test("requests carry both auth headers and the official-CLI user agent the edge requires", async () => {

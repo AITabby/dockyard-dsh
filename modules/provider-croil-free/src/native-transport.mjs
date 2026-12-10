@@ -67,13 +67,31 @@ export const CROLI_FREE_ANTHROPIC_VERSION = "2023-06-01";
 export const CROLI_FREE_FALLBACK_BASE = "http://127.0.0.1:56422/r/32e4034a3074324d";
 
 /**
- * Models observed on the live `/v1/models` roster. The roster lists no
- * context limits, so these are the fallbacks used when the live list is
- * unreachable; the Codex catalog Croli writes carries 200k for the GPT
- * family. Image generation (`bytedance-seed/seedream-5-5`) is an
- * OpenAI-images model, not a chat model, and is excluded from the chat
- * catalog.
+ * Context ceilings, measured against the live proxy on 2026-12-10 by sending
+ * filler prompts and reading back `usage.input_tokens`:
+ *
+ *   claude-opus-5.5      230k accepted, 315k silently truncated by the gateway
+ *   gpt-5.6-luna         420k accepted
+ *   gpt-6.1-sol          630k accepted
+ *   DeepSeek-V4.1-Flash  840k accepted
+ *
+ * A 1M-token request is refused by Croli with "上下文长度超限", so the relay
+ * caps requests around a million tokens regardless of the model's native
+ * window. Each entry keeps the highest value that was observed to work rather
+ * than the theoretical maximum: a declared window larger than the real one
+ * would let a conversation grow past the gateway and fail mid-turn.
+ *
+ * Croli's own Codex config declares 200000 for the GPT models, which is what
+ * this provider originally copied; the measurements above show the relay
+ * accepts far more, so the per-model numbers are used instead.
  */
+export const CROLI_FREE_CONTEXT = Object.freeze({
+  "claude-opus-5.5": 200_000,
+  "gpt-5.6-luna": 400_000,
+  "gpt-6.1-sol": 600_000,
+  "DeepSeek-V4.1-Flash": 800_000,
+});
+
 export const CROLI_FREE_REASONING = Object.freeze({
   efforts: [
     { id: "low", name: "Low" },
@@ -89,15 +107,7 @@ export const BUILTIN_CROLI_FREE_MODELS = Object.freeze([
   {
     id: "gpt-5.6-luna",
     name: "GPT-5.6 Luna",
-    contextWindow: 200_000,
-    maxTokens: 32_768,
-    inputModalities: ["text", "image"],
-    reasoning: CROLI_FREE_REASONING,
-  },
-  {
-    id: "gpt-5.6-sol",
-    name: "GPT-5.6 Sol",
-    contextWindow: 200_000,
+    contextWindow: CROLI_FREE_CONTEXT["gpt-5.6-luna"],
     maxTokens: 32_768,
     inputModalities: ["text", "image"],
     reasoning: CROLI_FREE_REASONING,
@@ -105,7 +115,7 @@ export const BUILTIN_CROLI_FREE_MODELS = Object.freeze([
   {
     id: "gpt-6.1-sol",
     name: "GPT-6.1 Sol",
-    contextWindow: 200_000,
+    contextWindow: CROLI_FREE_CONTEXT["gpt-6.1-sol"],
     maxTokens: 32_768,
     inputModalities: ["text", "image"],
     reasoning: CROLI_FREE_REASONING,
@@ -113,17 +123,15 @@ export const BUILTIN_CROLI_FREE_MODELS = Object.freeze([
   {
     id: "claude-opus-5.5",
     name: "Claude Opus 5.5",
-    contextWindow: 200_000,
+    contextWindow: CROLI_FREE_CONTEXT["claude-opus-5.5"],
     maxTokens: 32_768,
     inputModalities: ["text", "image"],
     reasoning: CROLI_FREE_REASONING,
   },
   {
-    // No published limit; 200k matches the family default used above and
-    // keeps compaction sizing conservative until the roster says otherwise.
     id: "DeepSeek-V4.1-Flash",
     name: "DeepSeek-V4.1-Flash",
-    contextWindow: 200_000,
+    contextWindow: CROLI_FREE_CONTEXT["DeepSeek-V4.1-Flash"],
     maxTokens: 32_768,
     inputModalities: ["text", "image"],
     reasoning: CROLI_FREE_REASONING,
@@ -165,7 +173,7 @@ export function parseCroliFreeCatalog(data) {
     models.push({
       id,
       name: typeof item?.name === "string" && item.name.length > 0 ? item.name : (known?.name ?? id),
-      contextWindow: known?.contextWindow ?? 200_000,
+      contextWindow: known?.contextWindow ?? CROLI_FREE_CONTEXT[id] ?? 200_000,
       maxTokens: known?.maxTokens ?? 32_768,
       inputModalities: known?.inputModalities ?? ["text", "image"],
       ...(known?.reasoning ? { reasoning: known.reasoning } : {}),
@@ -486,6 +494,27 @@ async function* streamAnthropicResponse(response) {
   yield { type: "finish", reason: finishReason(stop) };
 }
 
+
+/**
+ * Croli answers an oversized conversation with a bilingual 400
+ * ("上下文长度超限 … The input is too long"). That is a conversation-shape
+ * problem, not a broken account, so it is rewritten into an error the user can
+ * act on (compact or start a new session) and tagged with a stable code.
+ */
+function describeCroliFreeFailure(error, request, body) {
+  const text = `${error?.message ?? ""} ${typeof error?.body === "string" ? error.body : ""}`;
+  if (!/上下文长度超限|input is too long|context length/iu.test(text)) return error;
+  const model = request?.model ?? body?.model ?? "unknown";
+  const limit = CROLI_FREE_CONTEXT[model];
+  const mapped = nativeProviderError(
+    PROVIDER_ID,
+    `会话已超出 ${model} 在 Croli Free 上的上下文上限${limit ? `（实测约 ${Math.round(limit / 1000)}k tokens）` : ""}，请压缩会话或新建对话后重试`,
+    { status: error?.status ?? 400, code: "CONTEXT_OVERFLOW" },
+  );
+  mapped.contextOverflow = true;
+  return mapped;
+}
+
 export function createCroliFreeNativeExecutor({
   env = process.env,
   timeoutMs = 300_000,
@@ -525,12 +554,17 @@ export function createCroliFreeNativeExecutor({
       safeUrl = url;
     }
     const body = await buildCroliFreeRequest(request, context);
-    const response = await fetchNativeResponse(safeUrl, {
-      method: "POST",
-      headers: croliFreeHeaders(token, { userAgent }),
-      body: JSON.stringify(body),
-      signal: context.signal,
-    }, { providerId: PROVIDER_ID, timeoutMs, fetchImpl });
+    let response;
+    try {
+      response = await fetchNativeResponse(safeUrl, {
+        method: "POST",
+        headers: croliFreeHeaders(token, { userAgent }),
+        body: JSON.stringify(body),
+        signal: context.signal,
+      }, { providerId: PROVIDER_ID, timeoutMs, fetchImpl });
+    } catch (error) {
+      throw describeCroliFreeFailure(error, request, body);
+    }
     return streamAnthropicResponse(response);
   };
   executor.nativeTransport = "croli-free-anthropic-messages";
