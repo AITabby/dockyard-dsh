@@ -10,6 +10,7 @@ import {
   createCroliFreeModule,
   createCroliFreeNativeExecutor,
   discoverCroliProxy,
+  estimateCroliFreeTokens,
   parseCroliFreeCatalog,
 } from "../modules/provider-croil-free/src/index.mjs";
 
@@ -173,6 +174,192 @@ test("driver discover + import + getActiveSession wire an account end to end", a
   const active = await driver.getActiveSession({ secretStore });
   assert.equal(active.status, "completed");
   assert.equal(active.accounts.length, 1);
+});
+
+function anthropicSse(text) {
+  return sseBody([
+    `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { id: "msg_1", type: "message", role: "assistant", model: "group/auto-x", usage: { input_tokens: 0, output_tokens: 0 } } })}\n\n`,
+    `event: content_block_start\ndata: ${JSON.stringify({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } })}\n\n`,
+    `event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } })}\n\n`,
+    `event: content_block_stop\ndata: ${JSON.stringify({ type: "content_block_stop", index: 0 })}\n\n`,
+    `event: message_delta\ndata: ${JSON.stringify({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { input_tokens: 4, output_tokens: 1 } })}\n\n`,
+    `event: message_stop\ndata: ${JSON.stringify({ type: "message_stop" })}\n\n`,
+  ]);
+}
+
+test("catalog declares text-only input for every Croli model", () => {
+  for (const model of BUILTIN_CROLI_FREE_MODELS) {
+    assert.deepEqual(model.inputModalities, ["text"], `${model.id} must not advertise image input`);
+  }
+  for (const model of parseCroliFreeCatalog(LIVE_ROSTER)) {
+    assert.deepEqual(model.inputModalities, ["text"], `${model.id} must not advertise image input`);
+  }
+});
+
+test("image blocks are replaced with a text placeholder instead of being forwarded", async () => {
+  let seenBody = null;
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    baseUrl: "http://127.0.0.1:56422/r/32e4034a3074324d",
+    fetchImpl: async (_url, init) => {
+      seenBody = JSON.parse(init.body);
+      return new Response(anthropicSse("OK"), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  await collect(await executor({
+    request: {
+      model: "claude-opus-5.5",
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: "What color is this?" },
+          { type: "image", attachment: { attachmentId: "img-1" } },
+        ],
+      }],
+    },
+    credential: { apiKey: "proxy-token-1234567890" },
+  }));
+  assert.ok(seenBody, "request should have been sent");
+  assert.ok(!JSON.stringify(seenBody).includes('"type":"image"'), "no image block may reach the Croli relay");
+  assert.match(JSON.stringify(seenBody), /图片，已省略/u);
+});
+
+test("an oversized conversation is rejected locally with CONTEXT_WINDOW_EXCEEDED before any fetch", async () => {
+  let called = false;
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    baseUrl: "http://127.0.0.1:56422/r/32e4034a3074324d",
+    fetchImpl: async () => { called = true; return new Response(anthropicSse("OK"), { status: 200 }); },
+  });
+  const longText = "长".repeat(210_000);
+  const run = async () => collect(await executor({
+    request: { model: "claude-opus-5.5", messages: [{ role: "user", content: longText }] },
+    credential: { apiKey: "proxy-token-1234567890" },
+  }));
+  await assert.rejects(
+    run,
+    (error) => error.code === "CONTEXT_WINDOW_EXCEEDED" && error.contextOverflow === true,
+  );
+  assert.equal(called, false, "an obviously-too-large request must not reach the upstream");
+});
+
+test("compaction requests are exempt from the local pre-flight overflow check", async () => {
+  let called = false;
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    baseUrl: "http://127.0.0.1:56422/r/32e4034a3074324d",
+    fetchImpl: async () => { called = true; return new Response(anthropicSse("summary"), { status: 200, headers: { "content-type": "text/event-stream" } }); },
+  });
+  const events = await collect(await executor({
+    request: {
+      model: "claude-opus-5.5",
+      purpose: "compaction",
+      messages: [{ role: "user", content: "长".repeat(210_000) }],
+    },
+    credential: { apiKey: "proxy-token-1234567890" },
+  }));
+  assert.equal(called, true, "compaction must be allowed through");
+  assert.ok(events.some((event) => event.type === "finish"));
+});
+
+test("an upstream 400 overflow is mapped to CONTEXT_WINDOW_EXCEEDED so the bridge compacts", async () => {
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    baseUrl: "http://127.0.0.1:56422/r/32e4034a3074324d",
+    fetchImpl: async () => new Response(
+      JSON.stringify({ error: { code: "context_length_exceeded", message: "上下文长度超限，The input is too long" } }),
+      { status: 400, headers: { "content-type": "application/json" } },
+    ),
+  });
+  const run = async () => collect(await executor({
+    request: { model: "gpt-5.6-luna", messages: [{ role: "user", content: "hi" }] },
+    credential: { apiKey: "proxy-token-1234567890" },
+  }));
+  await assert.rejects(
+    run,
+    (error) => error.code === "CONTEXT_WINDOW_EXCEEDED" && error.contextOverflow === true,
+  );
+});
+
+test("a 503 pool-empty reply is classified as MODEL_UNAVAILABLE instead of a generic failure", async () => {
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    baseUrl: "http://127.0.0.1:56422/r/32e4034a3074324d",
+    fetchImpl: async () => new Response(
+      JSON.stringify({ error: { code: "model_not_found", message: "Model gpt-5.6-sol is temporarily unavailable; please retry later" } }),
+      { status: 503, headers: { "content-type": "application/json" } },
+    ),
+  });
+  const run = async () => collect(await executor({
+    request: { model: "gpt-5.6-sol", messages: [{ role: "user", content: "hi" }] },
+    credential: { apiKey: "proxy-token-1234567890" },
+  }));
+  await assert.rejects(
+    run,
+    (error) => error.code === "MODEL_UNAVAILABLE" && error.modelUnavailable === true,
+  );
+});
+
+test("a 5xx gateway failure is classified as UPSTREAM_ERROR", async () => {
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    baseUrl: "http://127.0.0.1:56422/r/32e4034a3074324d",
+    fetchImpl: async () => new Response("upstream error", { status: 522 }),
+  });
+  const run = async () => collect(await executor({
+    request: { model: "DeepSeek-V4.1-Flash", messages: [{ role: "user", content: "hi" }] },
+    credential: { apiKey: "proxy-token-1234567890" },
+  }));
+  await assert.rejects(
+    run,
+    (error) => error.code === "UPSTREAM_ERROR" && error.upstreamError === true,
+  );
+});
+
+test("the token estimator counts CJK at one token per character", () => {
+  const body = { messages: [{ role: "user", content: [{ type: "text", text: "长".repeat(10_000) }] }] };
+  assert.ok(estimateCroliFreeTokens(body) >= 10_000);
+  assert.ok(estimateCroliFreeTokens({ messages: [{ role: "user", content: "hello" }] }) < 5_000);
+});
+
+test("the bridge lets image input reach the Croli transport (which strips it) instead of rejecting the turn", async () => {
+  // The bridge rejects image turns for text-only catalog models with
+  // UNSUPPORTED_CONTENT. croli-free is exempt because its transport strips
+  // images to a placeholder, so an attached screenshot degrades to text
+  // instead of sinking the turn. Drive the real bridge path with an injected
+  // runtime: warm the catalog through listModels first (the generation path
+  // only consults the in-memory cache), then assert the stream reaches the
+  // provider instead of throwing.
+  const { createDockyardLlmAdapter } = await import("../packages/dsh-bridge/src/llm-adapter.mjs");
+  const catalogModels = BUILTIN_CROLI_FREE_MODELS.map((model) => ({ ...model }));
+  let streamedModel = null;
+  const runtime = {
+    snapshot: () => ({ providers: [{ providerId: "croli-free", accounts: [{ accountId: "croli-free-local" }] }] }),
+    listProviderIds: () => ["croli-free"],
+    getCatalog: async () => ({ models: catalogModels }),
+    async whenPrepared() {},
+    async stream(_provider, request) {
+      streamedModel = request?.model ?? null;
+      return (async function* () {
+        yield { type: "finish", reason: { kind: "stop" } };
+      })();
+    },
+  };
+  const adapter = createDockyardLlmAdapter({ runtime });
+  await adapter.listModels("croli-free");
+  const events = [];
+  for await (const chunk of adapter.stream({
+    provider: "croli-free",
+    model: "claude-opus-5.5",
+    messages: [{
+      role: "user",
+      content: [{ type: "text", text: "看这张图" }, { type: "image", attachment: { attachmentId: "img-1" } }],
+    }],
+  })) {
+    events.push(chunk);
+  }
+  assert.equal(streamedModel, "claude-opus-5.5");
+  assert.ok(events.some((chunk) => chunk.type === "finish"));
 });
 
 test("refreshAccount rediscovers rotated proxy coordinates", async () => {

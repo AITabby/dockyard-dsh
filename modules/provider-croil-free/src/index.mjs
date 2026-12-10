@@ -34,6 +34,7 @@ export {
   croliFreeHeaders,
   croliFreeNativeTransportConstants,
   discoverCroliProxy,
+  estimateCroliFreeTokens,
   fingerprintCroliKey,
   maskCroliKey,
 } from "./native-transport.mjs";

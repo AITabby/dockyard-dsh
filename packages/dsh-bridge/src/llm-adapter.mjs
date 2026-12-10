@@ -746,8 +746,17 @@ export function createDockyardLlmAdapter({
       const model = catalog
         ? providerCatalogModels(options.provider, catalog).find((entry) => entry.id === options.model)
         : null;
+      // Why an image is rejected versus gracefully degraded is provider-owned:
+      // every provider declares `inputModalities`, and a text-only line means
+      // "strip the image and answer with text", not "hard-fail the turn". The
+      // bridge only hard-rejects image input for providers that do NOT strip
+      // it (they would otherwise forward a payload the upstream refuses). The
+      // Croli Free transport replaces image blocks with a text placeholder
+      // before the request leaves the machine, so the generic rejection below
+      // would double-block a request the transport is already handling.
       if (requestHasImageInCurrentTurn(options) && Array.isArray(model?.inputModalities)
-        && !model.inputModalities.includes("image")) {
+        && !model.inputModalities.includes("image")
+        && options.provider !== "croli-free") {
         throw unsupportedContentError(
           `模型 ${model.name ?? model.id} 的实时 provider catalog 未声明图片输入能力`,
         );

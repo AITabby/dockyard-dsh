@@ -3073,7 +3073,7 @@ function createDockyardLlmAdapter({
       const catalog = cachedProviderCatalog(options.provider);
       if (!catalog) warmProviderCatalog(options.provider);
       const model = catalog ? providerCatalogModels(options.provider, catalog).find((entry) => entry.id === options.model) : null;
-      if (requestHasImageInCurrentTurn(options) && Array.isArray(model?.inputModalities) && !model.inputModalities.includes("image")) {
+      if (requestHasImageInCurrentTurn(options) && Array.isArray(model?.inputModalities) && !model.inputModalities.includes("image") && options.provider !== "croli-free") {
         throw unsupportedContentError(
           `\u6A21\u578B ${model.name ?? model.id} \u7684\u5B9E\u65F6 provider catalog \u672A\u58F0\u660E\u56FE\u7247\u8F93\u5165\u80FD\u529B`
         );
@@ -21530,7 +21530,7 @@ var BUILTIN_CROLI_FREE_MODELS = Object.freeze([
     name: "GPT-5.6 Luna",
     contextWindow: CROLI_FREE_CONTEXT["gpt-5.6-luna"],
     maxTokens: 32768,
-    inputModalities: ["text", "image"],
+    inputModalities: ["text"],
     reasoning: CROLI_FREE_REASONING
   },
   {
@@ -21538,7 +21538,7 @@ var BUILTIN_CROLI_FREE_MODELS = Object.freeze([
     name: "GPT-6.1 Sol",
     contextWindow: CROLI_FREE_CONTEXT["gpt-6.1-sol"],
     maxTokens: 32768,
-    inputModalities: ["text", "image"],
+    inputModalities: ["text"],
     reasoning: CROLI_FREE_REASONING
   },
   {
@@ -21546,7 +21546,7 @@ var BUILTIN_CROLI_FREE_MODELS = Object.freeze([
     name: "Claude Opus 5.5",
     contextWindow: CROLI_FREE_CONTEXT["claude-opus-5.5"],
     maxTokens: 32768,
-    inputModalities: ["text", "image"],
+    inputModalities: ["text"],
     reasoning: CROLI_FREE_REASONING
   },
   {
@@ -21554,7 +21554,7 @@ var BUILTIN_CROLI_FREE_MODELS = Object.freeze([
     name: "DeepSeek-V4.1-Flash",
     contextWindow: CROLI_FREE_CONTEXT["DeepSeek-V4.1-Flash"],
     maxTokens: 32768,
-    inputModalities: ["text", "image"],
+    inputModalities: ["text"],
     reasoning: CROLI_FREE_REASONING
   }
 ]);
@@ -21585,7 +21585,7 @@ function parseCroliFreeCatalog(data) {
       name: typeof item?.name === "string" && item.name.length > 0 ? item.name : known?.name ?? id,
       contextWindow: known?.contextWindow ?? CROLI_FREE_CONTEXT[id] ?? 2e5,
       maxTokens: known?.maxTokens ?? 32768,
-      inputModalities: known?.inputModalities ?? ["text", "image"],
+      inputModalities: known?.inputModalities ?? ["text"],
       ...known?.reasoning ? { reasoning: known.reasoning } : {}
     });
   }
@@ -21647,9 +21647,7 @@ async function anthropicContent2(content, attachments) {
     }
     if (!part || typeof part !== "object") continue;
     if (part.type === "image") {
-      const image = await resolveImageData(part, attachments);
-      if (!image) throw nativeProviderError(PROVIDER_ID21, "image attachment could not be resolved");
-      blocks.push({ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } });
+      blocks.push({ type: "text", text: "[\u56FE\u7247\uFF0C\u5DF2\u7701\u7565\uFF1ACroli Free \u514D\u8D39\u6C60\u4E0D\u8F6C\u53D1\u56FE\u7247]" });
       continue;
     }
     if (part.type === "tool-result" || part.type === "tool_result") {
@@ -21710,6 +21708,46 @@ function thinkingBudget2(request) {
 function resolveMaxTokens2(request, fallback = 4096) {
   const value = Number.isInteger(request.maxTokens) ? request.maxTokens : Number.isInteger(request.modelContext?.maxTokens) ? request.modelContext.maxTokens : fallback;
   return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+function estimateCroliFreeTokens(body) {
+  let cjk = 0;
+  let other = 0;
+  const walk = (value) => {
+    if (typeof value === "string") {
+      for (const char of value) {
+        if (/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/u.test(char)) cjk += 1;
+        else other += 1;
+      }
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item);
+      return;
+    }
+    if (value && typeof value === "object") {
+      for (const [key, item] of Object.entries(value)) {
+        if (key === "type" || key === "name" || key === "id" || key === "tool_use_id") continue;
+        walk(item);
+      }
+    }
+  };
+  walk({ messages: body?.messages, system: body?.system, tools: body?.tools });
+  return Math.ceil(cjk + other / 4) + 1024 + 64 * ((body?.tools?.length ?? 0) + 1);
+}
+function contextLimitFor(model) {
+  const value = CROLI_FREE_CONTEXT[model];
+  return Number.isInteger(value) && value > 0 ? value : 2e5;
+}
+function contextOverflowError(model, estimate) {
+  const limit = contextLimitFor(model);
+  const error = nativeProviderError(
+    PROVIDER_ID21,
+    `\u4F1A\u8BDD\u5DF2\u8D85\u51FA ${model} \u5728 Croli Free \u4E0A\u7684\u4E0A\u4E0B\u6587\u4E0A\u9650\uFF08\u5B9E\u6D4B\u7EA6 ${Math.round(limit / 1e3)}k tokens${estimate ? `\uFF0C\u5F53\u524D\u7EA6 ${Math.round(estimate / 1e3)}k` : ""}\uFF09\uFF0C\u8BF7\u538B\u7F29\u4F1A\u8BDD\u6216\u5207\u6362\u5927\u7A97\u53E3\u6A21\u578B\u540E\u91CD\u8BD5`,
+    { status: 400, code: "CONTEXT_WINDOW_EXCEEDED" }
+  );
+  error.contextOverflow = true;
+  error.contextWindowExceeded = true;
+  return error;
 }
 async function buildCroliFreeRequest(request = {}, context = {}) {
   const body = {
@@ -21878,17 +21916,31 @@ async function* streamAnthropicResponse(response) {
   yield { type: "finish", reason: finishReason(stop) };
 }
 function describeCroliFreeFailure(error, request, body) {
-  const text3 = `${error?.message ?? ""} ${typeof error?.body === "string" ? error.body : ""}`;
-  if (!/上下文长度超限|input is too long|context length/iu.test(text3)) return error;
+  const text3 = `${error?.message ?? ""} ${error?.upstreamMessage ?? ""} ${typeof error?.body === "string" ? error.body : ""} ${error?.code ?? ""} ${error?.upstreamCode ?? ""}`;
   const model = request?.model ?? body?.model ?? "unknown";
-  const limit = CROLI_FREE_CONTEXT[model];
-  const mapped = nativeProviderError(
-    PROVIDER_ID21,
-    `\u4F1A\u8BDD\u5DF2\u8D85\u51FA ${model} \u5728 Croli Free \u4E0A\u7684\u4E0A\u4E0B\u6587\u4E0A\u9650${limit ? `\uFF08\u5B9E\u6D4B\u7EA6 ${Math.round(limit / 1e3)}k tokens\uFF09` : ""}\uFF0C\u8BF7\u538B\u7F29\u4F1A\u8BDD\u6216\u65B0\u5EFA\u5BF9\u8BDD\u540E\u91CD\u8BD5`,
-    { status: error?.status ?? 400, code: "CONTEXT_OVERFLOW" }
-  );
-  mapped.contextOverflow = true;
-  return mapped;
+  const status = error?.status;
+  if (/CONTEXT_WINDOW_EXCEEDED|上下文长度超限|input is too long|context length|maximum context|too long for.{0,20}context/iu.test(text3)) {
+    return contextOverflowError(model);
+  }
+  if (status === 503 || /model_not_found|temporarily unavailable|no available (?:model|channel|upstream)/iu.test(text3)) {
+    const mapped = nativeProviderError(
+      PROVIDER_ID21,
+      `\u6A21\u578B ${model} \u76EE\u524D\u4E0D\u53EF\u7528\uFF1ACroli Free \u4E0A\u6E38\u6C60\u6682\u65E0\u8BE5\u6A21\u578B\uFF08\u5DF2\u6388\u6743\u4F46\u6C60\u5B50\u4E3A\u7A7A\uFF09\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u6216\u5207\u6362\u6A21\u578B`,
+      { status: 503, code: "MODEL_UNAVAILABLE" }
+    );
+    mapped.modelUnavailable = true;
+    return mapped;
+  }
+  if (Number.isInteger(status) && status >= 500) {
+    const mapped = nativeProviderError(
+      PROVIDER_ID21,
+      `Croli Free \u4E0A\u6E38\u6682\u65F6\u5F02\u5E38\uFF08HTTP ${status}\uFF0C\u53EF\u80FD\u662F\u7F51\u5173 500/522 \u6216\u670D\u52A1\u8FC7\u8F7D\uFF09\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5`,
+      { status, code: "UPSTREAM_ERROR" }
+    );
+    mapped.upstreamError = true;
+    return mapped;
+  }
+  return error;
 }
 function createCroliFreeNativeExecutor({
   env = process.env,
@@ -21928,6 +21980,14 @@ function createCroliFreeNativeExecutor({
       safeUrl = url;
     }
     const body = await buildCroliFreeRequest(request, context);
+    const model = String(request?.model ?? body?.model ?? "unknown");
+    if (request?.purpose === "compaction") {
+    } else {
+      const estimated = estimateCroliFreeTokens(body);
+      if (estimated + (body.max_tokens ?? 0) > contextLimitFor(model)) {
+        throw contextOverflowError(model, estimated);
+      }
+    }
     let response;
     try {
       response = await fetchNativeResponse(safeUrl, {

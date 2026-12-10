@@ -42,11 +42,13 @@ import {
   normalizeUsage,
   parseToolArguments,
   readSseEvents,
-  resolveImageData,
   sanitizeToolCallId,
   textFromContent,
   validateNativeEndpoint,
 } from "../../../packages/providers/src/native-transport.mjs";
+// resolveImageData is intentionally not imported: image blocks are stripped
+// to a text placeholder in anthropicContent (see there) instead of being
+// resolved and forwarded.
 
 const execFileAsync = promisify(execFile);
 
@@ -117,7 +119,7 @@ export const BUILTIN_CROLI_FREE_MODELS = Object.freeze([
     name: "GPT-5.6 Luna",
     contextWindow: CROLI_FREE_CONTEXT["gpt-5.6-luna"],
     maxTokens: 32_768,
-    inputModalities: ["text", "image"],
+    inputModalities: ["text"],
     reasoning: CROLI_FREE_REASONING,
   },
   {
@@ -125,7 +127,7 @@ export const BUILTIN_CROLI_FREE_MODELS = Object.freeze([
     name: "GPT-6.1 Sol",
     contextWindow: CROLI_FREE_CONTEXT["gpt-6.1-sol"],
     maxTokens: 32_768,
-    inputModalities: ["text", "image"],
+    inputModalities: ["text"],
     reasoning: CROLI_FREE_REASONING,
   },
   {
@@ -133,7 +135,7 @@ export const BUILTIN_CROLI_FREE_MODELS = Object.freeze([
     name: "Claude Opus 5.5",
     contextWindow: CROLI_FREE_CONTEXT["claude-opus-5.5"],
     maxTokens: 32_768,
-    inputModalities: ["text", "image"],
+    inputModalities: ["text"],
     reasoning: CROLI_FREE_REASONING,
   },
   {
@@ -141,7 +143,7 @@ export const BUILTIN_CROLI_FREE_MODELS = Object.freeze([
     name: "DeepSeek-V4.1-Flash",
     contextWindow: CROLI_FREE_CONTEXT["DeepSeek-V4.1-Flash"],
     maxTokens: 32_768,
-    inputModalities: ["text", "image"],
+    inputModalities: ["text"],
     reasoning: CROLI_FREE_REASONING,
   },
 ]);
@@ -183,7 +185,7 @@ export function parseCroliFreeCatalog(data) {
       name: typeof item?.name === "string" && item.name.length > 0 ? item.name : (known?.name ?? id),
       contextWindow: known?.contextWindow ?? CROLI_FREE_CONTEXT[id] ?? 200_000,
       maxTokens: known?.maxTokens ?? 32_768,
-      inputModalities: known?.inputModalities ?? ["text", "image"],
+      inputModalities: known?.inputModalities ?? ["text"],
       ...(known?.reasoning ? { reasoning: known.reasoning } : {}),
     });
   }
@@ -259,9 +261,14 @@ async function anthropicContent(content, attachments) {
     }
     if (!part || typeof part !== "object") continue;
     if (part.type === "image") {
-      const image = await resolveImageData(part, attachments);
-      if (!image) throw nativeProviderError(PROVIDER_ID, "image attachment could not be resolved");
-      blocks.push({ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } });
+      // The Croli free pool's Messages endpoint refuses image blocks (400)
+      // even though the underlying models are multimodal elsewhere: this is a
+      // property of the relay line, not the model. Forwarding the image would
+      // sink the whole turn, so the block becomes a text placeholder and the
+      // conversation continues. Historical image turns get the same treatment,
+      // which also keeps a long session that once carried a screenshot from
+      // replaying megabytes of base64 on every subsequent request.
+      blocks.push({ type: "text", text: "[图片，已省略：Croli Free 免费池不转发图片]" });
       continue;
     }
     if (part.type === "tool-result" || part.type === "tool_result") {
@@ -328,6 +335,58 @@ function resolveMaxTokens(request, fallback = 4096) {
     : Number.isInteger(request.modelContext?.maxTokens) ? request.modelContext.maxTokens
     : fallback;
   return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+
+/**
+ * Rough token estimate used only to decide, before any bytes leave the
+ * machine, whether this request can possibly fit the target model's window.
+ * CJK text is ~1 token per character; other scripts average ~4 chars/token
+ * (tools and system prompts carry a fixed overhead on top). The estimate only
+ * has to catch the "long session switched to a small-window model" case —
+ * where the overflow is usually by a wide margin — so being conservative is
+ * right, and any borderline miss is still caught by the upstream 400 mapping.
+ */
+export function estimateCroliFreeTokens(body) {
+  let cjk = 0;
+  let other = 0;
+  const walk = (value) => {
+    if (typeof value === "string") {
+      for (const char of value) {
+        if (/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/u.test(char)) cjk += 1;
+        else other += 1;
+      }
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item);
+      return;
+    }
+    if (value && typeof value === "object") {
+      for (const [key, item] of Object.entries(value)) {
+        if (key === "type" || key === "name" || key === "id" || key === "tool_use_id") continue;
+        walk(item);
+      }
+    }
+  };
+  walk({ messages: body?.messages, system: body?.system, tools: body?.tools });
+  return Math.ceil(cjk + other / 4) + 1024 + 64 * ((body?.tools?.length ?? 0) + 1);
+}
+
+function contextLimitFor(model) {
+  const value = CROLI_FREE_CONTEXT[model];
+  return Number.isInteger(value) && value > 0 ? value : 200_000;
+}
+
+function contextOverflowError(model, estimate) {
+  const limit = contextLimitFor(model);
+  const error = nativeProviderError(
+    PROVIDER_ID,
+    `会话已超出 ${model} 在 Croli Free 上的上下文上限（实测约 ${Math.round(limit / 1000)}k tokens${estimate ? `，当前约 ${Math.round(estimate / 1000)}k` : ""}），请压缩会话或切换大窗口模型后重试`,
+    { status: 400, code: "CONTEXT_WINDOW_EXCEEDED" },
+  );
+  error.contextOverflow = true;
+  error.contextWindowExceeded = true;
+  return error;
 }
 
 export async function buildCroliFreeRequest(request = {}, context = {}) {
@@ -510,17 +569,35 @@ async function* streamAnthropicResponse(response) {
  * act on (compact or start a new session) and tagged with a stable code.
  */
 function describeCroliFreeFailure(error, request, body) {
-  const text = `${error?.message ?? ""} ${typeof error?.body === "string" ? error.body : ""}`;
-  if (!/上下文长度超限|input is too long|context length/iu.test(text)) return error;
+  const text = `${error?.message ?? ""} ${error?.upstreamMessage ?? ""} ${typeof error?.body === "string" ? error.body : ""} ${error?.code ?? ""} ${error?.upstreamCode ?? ""}`;
   const model = request?.model ?? body?.model ?? "unknown";
-  const limit = CROLI_FREE_CONTEXT[model];
-  const mapped = nativeProviderError(
-    PROVIDER_ID,
-    `会话已超出 ${model} 在 Croli Free 上的上下文上限${limit ? `（实测约 ${Math.round(limit / 1000)}k tokens）` : ""}，请压缩会话或新建对话后重试`,
-    { status: error?.status ?? 400, code: "CONTEXT_OVERFLOW" },
-  );
-  mapped.contextOverflow = true;
-  return mapped;
+  const status = error?.status;
+  // The bridge only triggers compaction on CONTEXT_WINDOW_EXCEEDED (see
+  // isContextOverflowError in dsh-bridge); the code this provider used to emit
+  // (CONTEXT_OVERFLOW) matched no pattern, so a long session switched to a
+  // small-window model errored forever without ever compacting.
+  if (/CONTEXT_WINDOW_EXCEEDED|上下文长度超限|input is too long|context length|maximum context|too long for.{0,20}context/iu.test(text)) {
+    return contextOverflowError(model);
+  }
+  if (status === 503 || /model_not_found|temporarily unavailable|no available (?:model|channel|upstream)/iu.test(text)) {
+    const mapped = nativeProviderError(
+      PROVIDER_ID,
+      `模型 ${model} 目前不可用：Croli Free 上游池暂无该模型（已授权但池子为空），请稍后重试或切换模型`,
+      { status: 503, code: "MODEL_UNAVAILABLE" },
+    );
+    mapped.modelUnavailable = true;
+    return mapped;
+  }
+  if (Number.isInteger(status) && status >= 500) {
+    const mapped = nativeProviderError(
+      PROVIDER_ID,
+      `Croli Free 上游暂时异常（HTTP ${status}，可能是网关 500/522 或服务过载），请稍后重试`,
+      { status, code: "UPSTREAM_ERROR" },
+    );
+    mapped.upstreamError = true;
+    return mapped;
+  }
+  return error;
 }
 
 export function createCroliFreeNativeExecutor({
@@ -562,6 +639,22 @@ export function createCroliFreeNativeExecutor({
       safeUrl = url;
     }
     const body = await buildCroliFreeRequest(request, context);
+    const model = String(request?.model ?? body?.model ?? "unknown");
+    if (request?.purpose === "compaction") {
+      // A compaction request carries the full history by design, so it can
+      // never trip the pre-flight check AND the pre-flight check must not veto
+      // it either — otherwise switching to a small-window model would deadlock:
+      // the normal turn overflows, and the compaction that should relieve it
+      // overflows the same way. Let the request through unchanged; the bridge
+      // runs compaction with minimal reasoning, and if the upstream still
+      // refuses it, the mapped CONTEXT_WINDOW_EXCEEDED stays the bridge's
+      // signal to shrink further upstream of this transport.
+    } else {
+      const estimated = estimateCroliFreeTokens(body);
+      if (estimated + (body.max_tokens ?? 0) > contextLimitFor(model)) {
+        throw contextOverflowError(model, estimated);
+      }
+    }
     let response;
     try {
       response = await fetchNativeResponse(safeUrl, {
