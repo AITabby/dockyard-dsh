@@ -203,6 +203,45 @@ test("Windows discovery refuses coordinates the proxy does not answer for", asyn
   }
 });
 
+test("the executor sends to the address stored in the credential, not the built-in fallback", async () => {
+  // Regression: resolveEndpoint only honoured the constructor's baseUrl, so an
+  // address imported through the panel was stored and then ignored — every
+  // request went to the hard-coded macOS fallback port. On Windows that port
+  // is never Croli's, so "account added" still failed everything.
+  const seenUrls = [];
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    fetchImpl: async (url) => {
+      seenUrls.push(String(url));
+      return new Response(anthropicSse("ok"), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  await collect(await executor({
+    request: { model: "claude-opus-5.5", messages: [{ role: "user", content: "hi" }] },
+    credential: { apiKey: "tok-stored-123456", baseUrl: "http://127.0.0.1:60123/r/storedroute" },
+  }));
+  assert.equal(seenUrls.length, 1);
+  assert.match(seenUrls[0], /127\.0\.0\.1:60123\/r\/storedroute\/v1\/messages$/u);
+  assert.ok(!seenUrls[0].includes("56422"), "the fallback port must not be used when a stored address exists");
+});
+
+test("a credential token wins over the token discovery returns", async () => {
+  let authHeader = null;
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    proxyResolver: async () => ({ baseUrl: "http://127.0.0.1:60001/r/discovered", token: "tok-from-discovery" }),
+    fetchImpl: async (_url, init) => {
+      authHeader = init.headers["x-api-key"];
+      return new Response(anthropicSse("ok"), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  await collect(await executor({
+    request: { model: "claude-opus-5.5", messages: [{ role: "user", content: "hi" }] },
+    credential: { apiKey: "tok-mine" },
+  }));
+  assert.equal(authHeader, "tok-mine");
+});
+
 test("discovery reads the injected ACP proxy address and ignores non-loopback noise", async () => {
   const exec = async (cmd, args) => {
     if (cmd === "ps" && args[0] === "aux") {

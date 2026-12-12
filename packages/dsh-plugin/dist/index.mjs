@@ -22045,23 +22045,25 @@ function createCroliFreeNativeExecutor({
   proxyResolver = null
 } = {}) {
   let cachedEndpoint = null;
-  const resolveEndpoint = async (credentialToken) => {
+  const resolveEndpoint = async (credentialToken, credentialBaseUrl) => {
+    const storedBase = normalizeCroliProxyBaseUrl(credentialBaseUrl);
     if (baseUrl) return { url: `${String(baseUrl).replace(/\/+$/u, "")}/v1/messages`, token: credentialToken };
+    if (storedBase) return { url: `${storedBase}/v1/messages`, token: credentialToken };
     if (proxyResolver) {
       const resolved = await proxyResolver();
-      if (resolved?.baseUrl) return { url: `${resolved.baseUrl.replace(/\/+$/u, "")}/v1/messages`, token: resolved.token ?? credentialToken };
+      if (resolved?.baseUrl) return { url: `${resolved.baseUrl.replace(/\/+$/u, "")}/v1/messages`, token: credentialToken ?? resolved.token };
     }
     if (cachedEndpoint) return cachedEndpoint;
     const discovered = await discoverCroliProxy().catch(() => null);
     if (discovered) {
-      cachedEndpoint = { url: `${discovered.baseUrl}/v1/messages`, token: discovered.token };
+      cachedEndpoint = { url: `${discovered.baseUrl}/v1/messages`, token: credentialToken ?? discovered.token };
       return cachedEndpoint;
     }
     return { url: `${CROLI_FREE_FALLBACK_BASE}/v1/messages`, token: credentialToken };
   };
   const executor = async ({ request = {}, credential, context = {} } = {}) => {
     const credentialToken = firstString13(credential?.apiKey, credential?.token, credential?.access, env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN);
-    const { url, token } = await resolveEndpoint(credentialToken);
+    const { url, token } = await resolveEndpoint(credentialToken, credential?.baseUrl);
     if (!token) {
       const error = nativeProviderError(PROVIDER_ID21, "Croli Free \u4EE3\u7406\u4EE4\u724C\u4E0D\u53EF\u7528\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55\uFF0C\u7B49\u5F85\u5176 ACP \u5B50\u8FDB\u7A0B\u62C9\u8D77\u540E\u518D\u8BD5");
       error.code = "AUTH_REQUIRED";

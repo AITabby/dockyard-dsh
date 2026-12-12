@@ -741,16 +741,26 @@ export function createCroliFreeNativeExecutor({
   proxyResolver = null,
 } = {}) {
   let cachedEndpoint = null;
-  const resolveEndpoint = async (credentialToken) => {
+  const resolveEndpoint = async (credentialToken, credentialBaseUrl) => {
+    // The address a user imported travels in the credential: it is the only
+    // coordinate that can be right on a machine where Croli runs under a
+    // different port, or where discovery cannot read it at all (Windows). It
+    // must win over any hard-coded fallback, or a pasted address is silently
+    // ignored and every request goes to the wrong port.
+    const storedBase = normalizeCroliProxyBaseUrl(credentialBaseUrl);
     if (baseUrl) return { url: `${String(baseUrl).replace(/\/+$/u, "")}/v1/messages`, token: credentialToken };
+    if (storedBase) return { url: `${storedBase}/v1/messages`, token: credentialToken };
     if (proxyResolver) {
       const resolved = await proxyResolver();
-      if (resolved?.baseUrl) return { url: `${resolved.baseUrl.replace(/\/+$/u, "")}/v1/messages`, token: resolved.token ?? credentialToken };
+      // The credential's own token wins: a discovered token belongs to the
+      // proxy this process can see, which may be a different Croli install
+      // than the one the stored address points at.
+      if (resolved?.baseUrl) return { url: `${resolved.baseUrl.replace(/\/+$/u, "")}/v1/messages`, token: credentialToken ?? resolved.token };
     }
     if (cachedEndpoint) return cachedEndpoint;
     const discovered = await discoverCroliProxy().catch(() => null);
     if (discovered) {
-      cachedEndpoint = { url: `${discovered.baseUrl}/v1/messages`, token: discovered.token };
+      cachedEndpoint = { url: `${discovered.baseUrl}/v1/messages`, token: credentialToken ?? discovered.token };
       return cachedEndpoint;
     }
     return { url: `${CROLI_FREE_FALLBACK_BASE}/v1/messages`, token: credentialToken };
@@ -758,7 +768,7 @@ export function createCroliFreeNativeExecutor({
 
   const executor = async ({ request = {}, credential, context = {} } = {}) => {
     const credentialToken = firstString(credential?.apiKey, credential?.token, credential?.access, env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN);
-    const { url, token } = await resolveEndpoint(credentialToken);
+    const { url, token } = await resolveEndpoint(credentialToken, credential?.baseUrl);
     if (!token) {
       const error = nativeProviderError(PROVIDER_ID, "Croli Free 代理令牌不可用；请先打开 Croli 并登录，等待其 ACP 子进程拉起后再试");
       error.code = "AUTH_REQUIRED";
