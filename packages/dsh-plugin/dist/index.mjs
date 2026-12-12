@@ -21597,10 +21597,36 @@ function parseCroliFreeCatalog(data) {
   }
   return models;
 }
+function normalizeCroliProxyBaseUrl(value) {
+  const base = String(value ?? "").trim().replace(/\/(v1|messages|models|chat)(\/.*)?$/u, "");
+  if (!/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/r\//iu.test(base)) return null;
+  return base.replace(/\/+$/u, "");
+}
+function parseCroliProxyPaste(value) {
+  const text3 = String(value ?? "").trim();
+  if (!text3) return { baseUrl: null, token: null };
+  const envAssignments = {};
+  for (const match of text3.matchAll(/([A-Z_][A-Z0-9_]*)=([^\s"']+)/gu)) envAssignments[match[1]] = match[2];
+  const urlMatch = text3.match(/https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/r\/[^\s"']+/iu);
+  const baseUrl = normalizeCroliProxyBaseUrl(envAssignments.OPENAI_BASE_URL ?? envAssignments.ANTHROPIC_BASE_URL ?? urlMatch?.[0] ?? null);
+  const envToken = firstString13(
+    envAssignments.CROLI_FREE_CODEX_KEY,
+    envAssignments.ANTHROPIC_AUTH_TOKEN,
+    envAssignments.CROLI_CLAUDE_PROVIDER_API_KEY
+  );
+  const token = envToken ?? (baseUrl ? null : text3.replace(/\s+/g, " ").trim()) ?? null;
+  return { baseUrl, token: token && token.length > 0 ? token : null };
+}
 async function discoverCroliProxy({
   exec = execFileAsync,
-  userAgentPatterns = ["claude-agent-acp", "codex-acp"]
+  userAgentPatterns = ["claude-agent-acp", "codex-acp"],
+  platform = process.platform,
+  env = process.env,
+  fetchImpl = fetch
 } = {}) {
+  if (platform === "win32") {
+    return discoverCroliProxyOnWindows({ exec, env, fetchImpl });
+  }
   let listing = "";
   try {
     ({ stdout: listing } = await exec("ps", ["aux"]));
@@ -21621,23 +21647,79 @@ async function discoverCroliProxy({
     } catch {
       continue;
     }
-    const env = {};
+    const env2 = {};
     for (const token2 of String(envText).split(/\s+/)) {
       const eq = token2.indexOf("=");
-      if (eq > 0) env[token2.slice(0, eq)] = token2.slice(eq + 1);
+      if (eq > 0) env2[token2.slice(0, eq)] = token2.slice(eq + 1);
     }
-    const base = firstString13(env.ANTHROPIC_BASE_URL, env.OPENAI_BASE_URL);
+    const base = firstString13(env2.ANTHROPIC_BASE_URL, env2.OPENAI_BASE_URL);
     const token = firstString13(
-      env.ANTHROPIC_AUTH_TOKEN,
-      env.CROLI_CLAUDE_PROVIDER_API_KEY,
-      env.CROLI_FREE_CODEX_KEY,
-      env.OPENAI_API_KEY
+      env2.ANTHROPIC_AUTH_TOKEN,
+      env2.CROLI_CLAUDE_PROVIDER_API_KEY,
+      env2.CROLI_FREE_CODEX_KEY,
+      env2.OPENAI_API_KEY
     );
-    if (base && token && /^https?:\/\/127\.0\.0\.1(?::\d+)?\/r\//u.test(base)) {
-      return { baseUrl: base.replace(/\/+$/u, ""), token, source: `acp-child:${pid}` };
+    const normalizedBase = normalizeCroliProxyBaseUrl(base);
+    if (normalizedBase && token) {
+      return { baseUrl: normalizedBase, token, source: `acp-child:${pid}` };
     }
   }
   return null;
+}
+async function discoverCroliProxyOnWindows({ exec, env, fetchImpl = fetch }) {
+  const { readFile: readFile8, readdir } = await import("node:fs/promises");
+  const candidates = [];
+  const pushEnv = (source) => {
+    const baseUrl = normalizeCroliProxyBaseUrl(env.OPENAI_BASE_URL ?? env.ANTHROPIC_BASE_URL);
+    const token = firstString13(env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN, env.CROLI_CLAUDE_PROVIDER_API_KEY);
+    if (baseUrl || token) candidates.push({ baseUrl, token, source });
+  };
+  pushEnv("process-env");
+  const home = env.USERPROFILE ?? env.HOME;
+  if (home) {
+    try {
+      const config = await readFile8(`${home}/.codex/config.toml`, "utf8");
+      const base = config.match(/base_url\s*=\s*"([^"]+)"/u)?.[1];
+      if (base) candidates.push({ baseUrl: normalizeCroliProxyBaseUrl(base), token: null, source: "codex-config" });
+    } catch {
+    }
+    try {
+      const appData = env.APPDATA ?? `${home}/AppData/Roaming`;
+      const dir = `${appData}/Croli/cli`;
+      const entries = await readdir(dir).catch(() => []);
+      const endpointFiles = entries.filter((name2) => /^endpoint-\d+\.json$/u.test(name2)).sort().reverse();
+      for (const name2 of endpointFiles.slice(0, 3)) {
+        try {
+          const parsed = JSON.parse(await readFile8(`${dir}/${name2}`, "utf8"));
+          const base = parsed.baseUrl ?? parsed.base_url ?? parsed.url;
+          const token = parsed.token ?? parsed.apiKey;
+          const normalized = normalizeCroliProxyBaseUrl(base);
+          if (normalized || token) candidates.push({ baseUrl: normalized, token: firstString13(token), source: `endpoint-file:${name2}` });
+        } catch {
+        }
+      }
+    } catch {
+    }
+  }
+  const mergedBase = candidates.find((c) => c.baseUrl)?.baseUrl ?? null;
+  const mergedToken = candidates.find((c) => c.token)?.token ?? null;
+  if (!mergedBase || !mergedToken) return null;
+  try {
+    const response = await fetchImpl(`${mergedBase}/v1/models`, {
+      headers: {
+        Accept: "application/json",
+        "x-api-key": mergedToken,
+        authorization: `Bearer ${mergedToken}`,
+        "anthropic-version": CROLI_FREE_ANTHROPIC_VERSION,
+        "user-agent": CROLI_FREE_USER_AGENT
+      },
+      signal: AbortSignal.timeout(5e3)
+    });
+    if (!response.ok) return null;
+  } catch {
+    return null;
+  }
+  return { baseUrl: mergedBase, token: mergedToken, source: candidates.find((c) => c.baseUrl && c.token)?.source ?? "windows-files" };
 }
 function toolCallPart5(part) {
   const type = String(part?.type ?? "").toLowerCase().replace(/[_-]/g, "");
@@ -22177,12 +22259,12 @@ var CroliFreeDriver = class {
     const discovered = await this.proxyResolver().catch(() => null);
     const envToken = this.env.CROLI_FREE_CODEX_KEY ?? this.env.ANTHROPIC_AUTH_TOKEN ?? null;
     const token = discovered?.token ?? envToken;
-    const baseUrl = discovered?.baseUrl ?? CROLI_FREE_FALLBACK_BASE;
-    if (!token) {
+    const baseUrl = discovered?.baseUrl ?? normalizeCroliProxyBaseUrl(this.env.OPENAI_BASE_URL ?? this.env.ANTHROPIC_BASE_URL) ?? (process.platform === "darwin" ? CROLI_FREE_FALLBACK_BASE : null);
+    if (!token || !baseUrl) {
       return {
         source: "croli_free_local_proxy",
         candidates: [],
-        diagnostics: ["\u672A\u53D1\u73B0 Croli \u672C\u5730\u4EE3\u7406\u7684\u6CE8\u5165\u51ED\u636E\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55\uFF08\u5176 ACP \u5B50\u8FDB\u7A0B\u4F1A\u6301\u6709\u4EE3\u7406\u5730\u5740\u4E0E\u4EE4\u724C\uFF09\uFF0C\u6216\u5728\u9762\u677F\u7C98\u8D34\u4EE3\u7406\u4EE4\u724C\u3002"]
+        diagnostics: ["\u672A\u53D1\u73B0 Croli \u672C\u5730\u4EE3\u7406\u7684\u6CE8\u5165\u51ED\u636E\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55\uFF08\u5176 ACP \u5B50\u8FDB\u7A0B\u4F1A\u6301\u6709\u4EE3\u7406\u5730\u5740\u4E0E\u4EE4\u724C\uFF09\uFF0C\u6216\u5728\u4E0B\u65B9\u7C98\u8D34 Croli \u6CE8\u5165\u7684\u73AF\u5883\u53D8\u91CF\u6574\u884C / \u5B8C\u6574\u4EE3\u7406 URL / \u4EE3\u7406\u4EE4\u724C\uFF08\u542B\u4EE3\u7406\u5730\u5740\u65F6\u624D\u80FD\u5728\u53E6\u4E00\u53F0\u673A\u5668\u4E0A\u76F4\u63A5\u4F7F\u7528\uFF09\u3002"]
       };
     }
     return {
@@ -22231,11 +22313,15 @@ var CroliFreeDriver = class {
   }
   async importSource(source, context = {}) {
     const raw = typeof source === "string" ? source : source?.apiKey ?? source?.key ?? source?.token ?? "";
-    const apiKey = String(raw ?? "").trim();
-    if (!apiKey) throw new ValidationError("\u8BF7\u8F93\u5165 Croli Free \u4EE3\u7406\u4EE4\u724C\uFF08\u6216\u5148\u6253\u5F00 Croli \u767B\u5F55\u540E\u70B9\u81EA\u52A8\u5BFC\u5165\uFF09");
+    const explicitBase = typeof source === "object" ? normalizeCroliProxyBaseUrl(source?.baseUrl ?? source?.base_url ?? source?.proxyBase) : null;
+    const pasted = parseCroliProxyPaste(String(raw ?? ""));
+    const apiKey = String(pasted.token ?? raw ?? "").trim();
+    if (!apiKey) throw new ValidationError("\u8BF7\u8F93\u5165 Croli Free \u4EE3\u7406\u4EE4\u724C\uFF08\u6216\u7C98\u8D34 Croli \u6CE8\u5165\u7684\u73AF\u5883\u53D8\u91CF\u6574\u884C / \u5B8C\u6574\u4EE3\u7406 URL\uFF09");
     const label = typeof source === "object" && typeof source?.label === "string" ? source.label.trim() : "";
+    const baseUrl = explicitBase ?? pasted.baseUrl;
     return [await this.importAccount({
       apiKey,
+      ...baseUrl ? { baseUrl } : {},
       accountId: `croli-free-${fingerprintCroliKey(apiKey)}`,
       source: "manual_proxy_token",
       displayName: label || `Croli Free (${maskCroliKey(apiKey)})`
@@ -23690,7 +23776,10 @@ var DockyardDshService = class {
     if (!trimmedKey) throw new Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684 API Key");
     const imported = await this.runtime.importSource(providerId, {
       apiKey: trimmedKey,
-      label: String(label ?? "").trim()
+      label: String(label ?? "").trim(),
+      // Forward any explicit proxy base the paste carried (full URL or env
+      // line); drivers that don't need it simply ignore the field.
+      ...providerId === "croli-free" ? { baseUrl: trimmedKey } : {}
     });
     const accounts = Array.isArray(imported?.accounts) ? imported.accounts : [];
     if (accounts.length > 0) {

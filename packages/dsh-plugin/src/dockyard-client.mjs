@@ -2218,7 +2218,14 @@ function DockyardPopup({ providerId, provider, directory, modelDirectories, dire
             value: apiKeyDraft,
             placeholder: providerId === "openrouter-free"
               ? `${text(t, "native.pasteApiKey")} (sk-or-v1-...)`
-              : text(t, "native.pasteApiKey"),
+              : providerId === "croli-free"
+                // Croli hands out a local proxy address plus a token, not a
+                // portable API key, and the port changes on every launch. The
+                // paste box therefore accepts the whole injected line so the
+                // address travels with the token (the only way this works on
+                // a machine where Croli runs elsewhere or discovery fails).
+                ? text(t, "native.pasteCroliProxy")
+                : text(t, "native.pasteApiKey"),
             autoComplete: "off",
             onChange: (event) => setApiKeyDraft(event.target.value),
           }),

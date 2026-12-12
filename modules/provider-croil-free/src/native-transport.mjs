@@ -203,10 +203,64 @@ export function parseCroliFreeCatalog(data) {
  *
  * Returns `{ baseUrl, token, source }` or null when no child is running.
  */
+/**
+ * Normalise a proxy base URL (from discovery, config files, or a pasted
+ * value) to the bare `/r/<route>` root, or return null when it is not a
+ * loopback proxy URL at all.
+ */
+export function normalizeCroliProxyBaseUrl(value) {
+  const base = String(value ?? "").trim().replace(/\/(v1|messages|models|chat)(\/.*)?$/u, "");
+  if (!/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/r\//iu.test(base)) return null;
+  return base.replace(/\/+$/u, "");
+}
+
+/**
+ * Parse a pasted value into proxy coordinates. Accepts a bare token (no URL
+ * anywhere), a full proxy URL, or env assignments copied from a Croli-spawned
+ * process, e.g.:
+ *
+ *   OPENAI_BASE_URL=http://127.0.0.1:56393/r/abc CROLI_FREE_CODEX_KEY=tok
+ *
+ * Returns `{ baseUrl, token }` with either side null when it was not present,
+ * so callers can combine it with discovery or the last known endpoint.
+ */
+export function parseCroliProxyPaste(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return { baseUrl: null, token: null };
+  const envAssignments = {};
+  for (const match of text.matchAll(/([A-Z_][A-Z0-9_]*)=([^\s"']+)/gu)) envAssignments[match[1]] = match[2];
+  const urlMatch = text.match(/https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/r\/[^\s"']+/iu);
+  const baseUrl = normalizeCroliProxyBaseUrl(envAssignments.OPENAI_BASE_URL ?? envAssignments.ANTHROPIC_BASE_URL ?? urlMatch?.[0] ?? null);
+  const envToken = firstString(
+    envAssignments.CROLI_FREE_CODEX_KEY,
+    envAssignments.ANTHROPIC_AUTH_TOKEN,
+    envAssignments.CROLI_CLAUDE_PROVIDER_API_KEY,
+  );
+  const token = envToken ?? (baseUrl ? null : text.replace(/\s+/g, " ").trim()) ?? null;
+  return { baseUrl, token: token && token.length > 0 ? token : null };
+}
+
+/**
+ * Read the proxy address + token Croli injected into a running ACP child.
+ *
+ * `ps` on macOS exposes the environment of sibling processes to the same
+ * user, and Croli puts ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN (Claude)
+ * and OPENAI_BASE_URL / CROLI_FREE_CODEX_KEY (Codex) into exactly those
+ * children. The values are the proxy's own public coordinates, not the
+ * device key; the signing key itself is never read.
+ *
+ * Returns `{ baseUrl, token, source }` or null when no child is running.
+ */
 export async function discoverCroliProxy({
   exec = execFileAsync,
   userAgentPatterns = ["claude-agent-acp", "codex-acp"],
+  platform = process.platform,
+  env = process.env,
+  fetchImpl = fetch,
 } = {}) {
+  if (platform === "win32") {
+    return discoverCroliProxyOnWindows({ exec, env, fetchImpl });
+  }
   let listing = "";
   try {
     ({ stdout: listing } = await exec("ps", ["aux"]));
@@ -239,11 +293,76 @@ export async function discoverCroliProxy({
       env.CROLI_FREE_CODEX_KEY,
       env.OPENAI_API_KEY,
     );
-    if (base && token && /^https?:\/\/127\.0\.0\.1(?::\d+)?\/r\//u.test(base)) {
-      return { baseUrl: base.replace(/\/+$/u, ""), token, source: `acp-child:${pid}` };
+    const normalizedBase = normalizeCroliProxyBaseUrl(base);
+    if (normalizedBase && token) {
+      return { baseUrl: normalizedBase, token, source: `acp-child:${pid}` };
     }
   }
   return null;
+}
+
+/**
+ * Windows has no `ps eww`: process environments are not readable from another
+ * process. Croli instead writes its injected coordinates to disk —
+ * `~/.codex/config.toml` (`base_url`, `model_catalog_json`) and the
+ * `%APPDATA%\Croli\cli\endpoint-*.json` files — and the token lives in its
+ * auth store. Triage in order: current process env (set by a Croli-spawned
+ * shell), the Codex config Croli rewrote, then the newest endpoint file.
+ * Anything found is verified against the live proxy before it is trusted.
+ */
+async function discoverCroliProxyOnWindows({ exec, env, fetchImpl = fetch }) {
+  const { readFile, readdir } = await import("node:fs/promises");
+  const candidates = [];
+  const pushEnv = (source) => {
+    const baseUrl = normalizeCroliProxyBaseUrl(env.OPENAI_BASE_URL ?? env.ANTHROPIC_BASE_URL);
+    const token = firstString(env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN, env.CROLI_CLAUDE_PROVIDER_API_KEY);
+    if (baseUrl || token) candidates.push({ baseUrl, token, source });
+  };
+  pushEnv("process-env");
+
+  const home = env.USERPROFILE ?? env.HOME;
+  if (home) {
+    try {
+      const config = await readFile(`${home}/.codex/config.toml`, "utf8");
+      const base = config.match(/base_url\s*=\s*"([^"]+)"/u)?.[1];
+      if (base) candidates.push({ baseUrl: normalizeCroliProxyBaseUrl(base), token: null, source: "codex-config" });
+    } catch {}
+    try {
+      const appData = env.APPDATA ?? `${home}/AppData/Roaming`;
+      const dir = `${appData}/Croli/cli`;
+      const entries = await readdir(dir).catch(() => []);
+      const endpointFiles = entries.filter((name) => /^endpoint-\d+\.json$/u.test(name)).sort().reverse();
+      for (const name of endpointFiles.slice(0, 3)) {
+        try {
+          const parsed = JSON.parse(await readFile(`${dir}/${name}`, "utf8"));
+          const base = parsed.baseUrl ?? parsed.base_url ?? parsed.url;
+          const token = parsed.token ?? parsed.apiKey;
+          const normalized = normalizeCroliProxyBaseUrl(base);
+          if (normalized || token) candidates.push({ baseUrl: normalized, token: firstString(token), source: `endpoint-file:${name}` });
+        } catch {}
+      }
+    } catch {}
+  }
+
+  const mergedBase = candidates.find((c) => c.baseUrl)?.baseUrl ?? null;
+  const mergedToken = candidates.find((c) => c.token)?.token ?? null;
+  if (!mergedBase || !mergedToken) return null;
+  try {
+    const response = await fetchImpl(`${mergedBase}/v1/models`, {
+      headers: {
+        Accept: "application/json",
+        "x-api-key": mergedToken,
+        authorization: `Bearer ${mergedToken}`,
+        "anthropic-version": CROLI_FREE_ANTHROPIC_VERSION,
+        "user-agent": CROLI_FREE_USER_AGENT,
+      },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) return null;
+  } catch {
+    return null;
+  }
+  return { baseUrl: mergedBase, token: mergedToken, source: candidates.find((c) => c.baseUrl && c.token)?.source ?? "windows-files" };
 }
 
 function toolCallPart(part) {

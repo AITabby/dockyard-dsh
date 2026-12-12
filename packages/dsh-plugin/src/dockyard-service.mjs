@@ -216,6 +216,9 @@ export class DockyardDshService {
     const imported = await this.runtime.importSource(providerId, {
       apiKey: trimmedKey,
       label: String(label ?? "").trim(),
+      // Forward any explicit proxy base the paste carried (full URL or env
+      // line); drivers that don't need it simply ignore the field.
+      ...(providerId === "croli-free" ? { baseUrl: trimmedKey } : {}),
     });
     const accounts = Array.isArray(imported?.accounts) ? imported.accounts : [];
     if (accounts.length > 0) {

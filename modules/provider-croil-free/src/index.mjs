@@ -36,6 +36,8 @@ export {
   croliFreeNativeTransportConstants,
   discoverCroliProxy,
   estimateCroliFreeTokens,
+  normalizeCroliProxyBaseUrl,
+  parseCroliProxyPaste,
   fingerprintCroliKey,
   maskCroliKey,
 } from "./native-transport.mjs";

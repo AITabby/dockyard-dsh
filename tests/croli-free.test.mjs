@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import {
@@ -11,6 +14,8 @@ import {
   createCroliFreeNativeExecutor,
   discoverCroliProxy,
   fetchCroliFreeUsage,
+  normalizeCroliProxyBaseUrl,
+  parseCroliProxyPaste,
   estimateCroliFreeTokens,
   parseCroliFreeCatalog,
 } from "../modules/provider-croil-free/src/index.mjs";
@@ -112,6 +117,90 @@ test("the request body is Anthropic Messages with streaming enabled", async () =
   assert.equal(body.max_tokens, 128);
   assert.equal(body.system, "You are helpful.");
   assert.deepEqual(body.messages, [{ role: "user", content: "hi" }]);
+});
+
+test("a pasted Croli env line yields both the proxy address and the token", () => {
+  const parsed = parseCroliProxyPaste(
+    "OPENAI_BASE_URL=http://127.0.0.1:56393/r/abc123 CROLI_FREE_CODEX_KEY=tok-xyz CROLI_COMPUTER_USE=1",
+  );
+  assert.equal(parsed.baseUrl, "http://127.0.0.1:56393/r/abc123");
+  assert.equal(parsed.token, "tok-xyz");
+});
+
+test("a pasted proxy URL keeps the address and a bare value is treated as the token", () => {
+  const urlOnly = parseCroliProxyPaste("http://127.0.0.1:56393/r/abc123/v1");
+  assert.equal(urlOnly.baseUrl, "http://127.0.0.1:56393/r/abc123");
+  assert.equal(urlOnly.token, null, "a URL alone carries no token");
+
+  const bare = parseCroliProxyPaste("just-a-token-1234567890");
+  assert.equal(bare.baseUrl, null);
+  assert.equal(bare.token, "just-a-token-1234567890");
+});
+
+test("non-loopback proxy URLs are refused", () => {
+  assert.equal(normalizeCroliProxyBaseUrl("https://evil.example/r/x"), null);
+  assert.equal(normalizeCroliProxyBaseUrl("http://127.0.0.1:56393/r/abc/v1"), "http://127.0.0.1:56393/r/abc");
+  assert.equal(normalizeCroliProxyBaseUrl("http://localhost:1234/r/zz"), "http://localhost:1234/r/zz");
+});
+
+test("importSource keeps the proxy address that came with the pasted token", async () => {
+  const secretStore = memorySecretStore();
+  const driver = createCroliFreeDriver({ proxyResolver: async () => null });
+  const [account] = await driver.importSource(
+    { apiKey: "OPENAI_BASE_URL=http://127.0.0.1:56393/r/abc123 CROLI_FREE_CODEX_KEY=tok-manual-9876" },
+    { secretStore },
+  );
+  const stored = await secretStore.read(account.auth.credentialRef);
+  assert.equal(stored.apiKey, "tok-manual-9876");
+  assert.equal(stored.baseUrl, "http://127.0.0.1:56393/r/abc123", "the pasted base must survive import");
+});
+
+test("Windows discovery reads the coordinates Croli wrote to disk instead of calling ps", async () => {
+  const home = await mkdtemp(join(tmpdir(), "croli-win-home-"));
+  const appData = join(home, "AppData", "Roaming");
+  try {
+    await mkdir(join(home, ".codex"), { recursive: true });
+    await writeFile(join(home, ".codex", "config.toml"),
+      'model_provider = "croli"\n\n[model_providers.croli]\nbase_url = "http://127.0.0.1:56393/r/abc123"\n', "utf8");
+    await mkdir(join(appData, "Croli", "cli"), { recursive: true });
+    await writeFile(join(appData, "Croli", "cli", "endpoint-4242.json"),
+      JSON.stringify({ baseUrl: "http://127.0.0.1:56393/r/abc123", token: "tok-win-abcdef" }), "utf8");
+
+    const exec = async () => { throw new Error("ps must not be used on win32"); };
+    const found = await discoverCroliProxy({
+      exec,
+      platform: "win32",
+      env: { USERPROFILE: home, APPDATA: appData },
+      fetchImpl: async (url, init) => {
+        assert.match(url, /\/r\/abc123\/v1\/models$/u);
+        assert.equal(init.headers["x-api-key"], "tok-win-abcdef");
+        return new Response(JSON.stringify(LIVE_ROSTER), { status: 200 });
+      },
+    });
+    assert.equal(found?.baseUrl, "http://127.0.0.1:56393/r/abc123");
+    assert.equal(found?.token, "tok-win-abcdef");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("Windows discovery refuses coordinates the proxy does not answer for", async () => {
+  const home = await mkdtemp(join(tmpdir(), "croli-win-home-dead-"));
+  const appData = join(home, "AppData", "Roaming");
+  try {
+    await mkdir(join(appData, "Croli", "cli"), { recursive: true });
+    await writeFile(join(appData, "Croli", "cli", "endpoint-1.json"),
+      JSON.stringify({ baseUrl: "http://127.0.0.1:59999/r/stale", token: "tok-stale" }), "utf8");
+    const found = await discoverCroliProxy({
+      exec: async () => { throw new Error("ps must not be used on win32"); },
+      platform: "win32",
+      env: { USERPROFILE: home, APPDATA: appData },
+      fetchImpl: async () => new Response("nope", { status: 401 }),
+    });
+    assert.equal(found, null, "a stale endpoint must not be reported as usable");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 test("discovery reads the injected ACP proxy address and ignores non-loopback noise", async () => {

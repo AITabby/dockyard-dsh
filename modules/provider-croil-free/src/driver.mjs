@@ -9,7 +9,9 @@ import {
   discoverCroliProxy,
   fingerprintCroliKey,
   maskCroliKey,
+  normalizeCroliProxyBaseUrl,
   parseCroliFreeCatalog,
+  parseCroliProxyPaste,
 } from "./native-transport.mjs";
 
 const PROVIDER_ID = "croli-free";
@@ -187,12 +189,14 @@ export class CroliFreeDriver {
     const discovered = await this.proxyResolver().catch(() => null);
     const envToken = this.env.CROLI_FREE_CODEX_KEY ?? this.env.ANTHROPIC_AUTH_TOKEN ?? null;
     const token = discovered?.token ?? envToken;
-    const baseUrl = discovered?.baseUrl ?? CROLI_FREE_FALLBACK_BASE;
-    if (!token) {
+    const baseUrl = discovered?.baseUrl
+      ?? normalizeCroliProxyBaseUrl(this.env.OPENAI_BASE_URL ?? this.env.ANTHROPIC_BASE_URL)
+      ?? (process.platform === "darwin" ? CROLI_FREE_FALLBACK_BASE : null);
+    if (!token || !baseUrl) {
       return {
         source: "croli_free_local_proxy",
         candidates: [],
-        diagnostics: ["未发现 Croli 本地代理的注入凭据；请先打开 Croli 并登录（其 ACP 子进程会持有代理地址与令牌），或在面板粘贴代理令牌。"],
+        diagnostics: ["未发现 Croli 本地代理的注入凭据；请先打开 Croli 并登录（其 ACP 子进程会持有代理地址与令牌），或在下方粘贴 Croli 注入的环境变量整行 / 完整代理 URL / 代理令牌（含代理地址时才能在另一台机器上直接使用）。"],
       };
     }
     return {
@@ -242,11 +246,17 @@ export class CroliFreeDriver {
 
   async importSource(source, context = {}) {
     const raw = typeof source === "string" ? source : (source?.apiKey ?? source?.key ?? source?.token ?? "");
-    const apiKey = String(raw ?? "").trim();
-    if (!apiKey) throw new ValidationError("请输入 Croli Free 代理令牌（或先打开 Croli 登录后点自动导入）");
+    const explicitBase = typeof source === "object"
+      ? normalizeCroliProxyBaseUrl(source?.baseUrl ?? source?.base_url ?? source?.proxyBase)
+      : null;
+    const pasted = parseCroliProxyPaste(String(raw ?? ""));
+    const apiKey = String(pasted.token ?? raw ?? "").trim();
+    if (!apiKey) throw new ValidationError("请输入 Croli Free 代理令牌（或粘贴 Croli 注入的环境变量整行 / 完整代理 URL）");
     const label = typeof source === "object" && typeof source?.label === "string" ? source.label.trim() : "";
+    const baseUrl = explicitBase ?? pasted.baseUrl;
     return [await this.importAccount({
       apiKey,
+      ...(baseUrl ? { baseUrl } : {}),
       accountId: `croli-free-${fingerprintCroliKey(apiKey)}`,
       source: "manual_proxy_token",
       displayName: label || `Croli Free (${maskCroliKey(apiKey)})`,
