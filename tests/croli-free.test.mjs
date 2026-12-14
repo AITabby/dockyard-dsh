@@ -605,15 +605,109 @@ test("fetchCroliFreeUsage keeps the subscription probe but never uses its placeh
   assert.equal(usage.reason, null);
 });
 
-test("refreshAccount rediscovers rotated proxy coordinates", async () => {
+test("refreshAccount rediscovers rotated proxy coordinates and persists them for local accounts", async () => {
+  const secretStore = memorySecretStore();
+  await secretStore.write("ref", {
+    type: "croli_free_proxy",
+    providerId: "croli-free",
+    apiKey: "tok-old",
+    baseUrl: "http://127.0.0.1:56422/r/old",
+    displayName: "Croli Free",
+  });
   const driver = createCroliFreeDriver({
     proxyResolver: async () => ({ baseUrl: "http://127.0.0.1:61001/r/32e4034a3074324d", token: "tok-new", source: "test" }),
     fetchImpl: async () => new Response(JSON.stringify({ object: "list", total_usage: 686.493 }), { status: 200 }),
   });
   const result = await driver.refreshAccount(
     { auth: { credentialRef: "ref" }, resources: { proxyBase: "http://127.0.0.1:56422/r/old" } },
-    { secretStore: { async read() { return { apiKey: "tok-old", baseUrl: "http://127.0.0.1:56422/r/old" }; } } },
+    { secretStore },
   );
   assert.equal(result.health.status, "healthy");
   assert.equal(result.resources.proxyBase, "http://127.0.0.1:61001/r/32e4034a3074324d");
+  const updated = await secretStore.read("ref");
+  assert.equal(updated.baseUrl, "http://127.0.0.1:61001/r/32e4034a3074324d");
+  assert.equal(updated.apiKey, "tok-new");
+});
+
+test("executor rediscovers live proxy and token when stored endpoint fails to connect, then caches it", async () => {
+  const attempts = [];
+  let discoverCalls = 0;
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    proxyResolver: async () => {
+      discoverCalls += 1;
+      return { baseUrl: "http://127.0.0.1:49932/r/32e4034a3074324d", token: "tok-live-new" };
+    },
+    fetchImpl: async (url, init) => {
+      attempts.push({ url: String(url), token: init.headers["x-api-key"] });
+      if (String(url).includes(":56422")) {
+        throw new TypeError("fetch failed");
+      }
+      return new Response(anthropicSse("ok"), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+
+  await collect(await executor({
+    request: { model: "claude-opus-5.5", messages: [{ role: "user", content: "hi" }] },
+    credential: { apiKey: "tok-stale-old", baseUrl: "http://127.0.0.1:56422/r/32e4034a3074324d" },
+  }));
+  await collect(await executor({
+    request: { model: "claude-opus-5.5", messages: [{ role: "user", content: "hi again" }] },
+    credential: { apiKey: "tok-stale-old", baseUrl: "http://127.0.0.1:56422/r/32e4034a3074324d" },
+  }));
+
+  assert.equal(discoverCalls, 1);
+  assert.deepEqual(attempts, [
+    { url: "http://127.0.0.1:56422/r/32e4034a3074324d/v1/messages", token: "tok-stale-old" },
+    { url: "http://127.0.0.1:49932/r/32e4034a3074324d/v1/messages", token: "tok-live-new" },
+    { url: "http://127.0.0.1:49932/r/32e4034a3074324d/v1/messages", token: "tok-live-new" },
+  ]);
+});
+
+test("executor rediscovers live token when stored endpoint rejects with 401 invalid proxy token", async () => {
+  const attempts = [];
+  const executor = createCroliFreeNativeExecutor({
+    env: {},
+    proxyResolver: async () => ({ baseUrl: "http://127.0.0.1:49932/r/32e4034a3074324d", token: "tok-live-new" }),
+    fetchImpl: async (url, init) => {
+      attempts.push({ url: String(url), token: init.headers["x-api-key"] });
+      if (init.headers["x-api-key"] === "tok-stale-old") {
+        return new Response("invalid proxy token", { status: 401 });
+      }
+      return new Response(anthropicSse("ok"), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+
+  await collect(await executor({
+    request: { model: "claude-opus-5.5", messages: [{ role: "user", content: "hi" }] },
+    credential: { apiKey: "tok-stale-old", baseUrl: "http://127.0.0.1:49932/r/32e4034a3074324d" },
+  }));
+
+  assert.deepEqual(attempts, [
+    { url: "http://127.0.0.1:49932/r/32e4034a3074324d/v1/messages", token: "tok-stale-old" },
+    { url: "http://127.0.0.1:49932/r/32e4034a3074324d/v1/messages", token: "tok-live-new" },
+  ]);
+});
+
+test("catalog loader recovers via live discovery when stored credential coordinates are stale", async () => {
+  const seen = [];
+  const loader = createCroliFreeCatalogLoader({
+    proxyResolver: async () => ({ baseUrl: "http://127.0.0.1:49932/r/32e4034a3074324d", token: "tok-live-new" }),
+    fetchImpl: async (url, init) => {
+      seen.push({ url: String(url), token: init.headers["x-api-key"] });
+      if (String(url).includes(":56422")) {
+        throw new Error("ECONNREFUSED");
+      }
+      return new Response(JSON.stringify(LIVE_ROSTER), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  const catalog = await loader({
+    credential: { apiKey: "tok-stale-old", baseUrl: "http://127.0.0.1:56422/r/32e4034a3074324d" },
+  });
+  assert.equal(catalog.source, "croli_free_live_catalog");
+  assert.equal(catalog.models.length, 4);
+  assert.deepEqual(seen, [
+    { url: "http://127.0.0.1:56422/r/32e4034a3074324d/v1/models", token: "tok-stale-old" },
+    { url: "http://127.0.0.1:49932/r/32e4034a3074324d/v1/models", token: "tok-live-new" },
+  ]);
 });

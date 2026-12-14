@@ -15630,7 +15630,30 @@ function parseOpencodeCatalog(data, { registry = [], installedIds = null } = {})
       ...reasoning ? { reasoning } : {}
     });
   }
-  return { models: withVerifiedVariants(result.length > 0 ? result : [...BUILTIN_OPENCODE_FREE_MODELS]) };
+  const cliOpencodeIds = Array.isArray(installedIds) ? installedIds.filter((id) => typeof id === "string" && id && !id.includes("/")) : [];
+  const hasCliFilter = cliOpencodeIds.length > 0;
+  const cliSet = hasCliFilter ? new Set(cliOpencodeIds) : null;
+  let filtered = hasCliFilter ? result.filter((model) => !model.free || cliSet.has(model.id)) : result;
+  if (hasCliFilter) {
+    const presentIds = new Set(filtered.map((m) => m.id));
+    for (const id of cliOpencodeIds) {
+      if (presentIds.has(id)) continue;
+      presentIds.add(id);
+      const builtin = builtinMap.get(id);
+      if (builtin) {
+        filtered.push(builtin);
+      } else {
+        filtered.push({
+          id,
+          name: stripVendorPrefix(id).replace(/^openrouter\//, ""),
+          contextWindow: 131072,
+          maxTokens: 8192,
+          ...isOpencodeFreeModelId(id) ? { free: true } : {}
+        });
+      }
+    }
+  }
+  return { models: withVerifiedVariants(filtered.length > 0 ? filtered : [...BUILTIN_OPENCODE_FREE_MODELS]) };
 }
 function freeTierCatalog(catalog) {
   if (String(process.env.DOCKYARD_OPENCODE_ALL_MODELS ?? "") === "1") return catalog;
@@ -15757,6 +15780,11 @@ var OpencodeDriver = class {
         limit: 100,
         unit: "requests"
       }),
+      resources: {
+        quotaSource: "opencode_free_tier",
+        quotaAvailable: false,
+        quotaDiagnostic: "OpenCode \u514D\u8D39\u8F6E\u6362\u6C60\u4E0D\u63D0\u4F9B\u5269\u4F59\u989D\u5EA6\u767E\u5206\u6BD4\uFF1B\u672C\u673A\u5DF2\u68C0\u6D4B\u5230 opencode-cli \u65F6\u4F1A\u76F4\u63A5\u901A\u8FC7\u5BA2\u6237\u7AEF\u514D\u8D39\u6C60\u8C03\u7528"
+      },
       health: {
         status: "healthy"
       }
@@ -15773,6 +15801,12 @@ var OpencodeDriver = class {
         unit: "requests",
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       }),
+      resources: {
+        ...account?.resources ?? {},
+        quotaSource: "opencode_free_tier",
+        quotaAvailable: false,
+        quotaDiagnostic: "OpenCode \u514D\u8D39\u8F6E\u6362\u6C60\u4E0D\u63D0\u4F9B\u5269\u4F59\u989D\u5EA6\u767E\u5206\u6BD4\uFF1B\u672C\u673A\u5DF2\u68C0\u6D4B\u5230 opencode-cli \u65F6\u4F1A\u76F4\u63A5\u901A\u8FC7\u5BA2\u6237\u7AEF\u514D\u8D39\u6C60\u8C03\u7528"
+      },
       health: {
         status: "healthy",
         lastCheckedAt: (/* @__PURE__ */ new Date()).toISOString()
@@ -19523,7 +19557,7 @@ import { randomUUID as randomUUID14 } from "node:crypto";
 
 // modules/provider-trae-cn/src/native-transport.mjs
 import { createServer as createServer2 } from "node:http";
-import { randomBytes as randomBytes6, randomInt, randomUUID as randomUUID13 } from "node:crypto";
+import { createHash as createHash12, generateKeyPairSync, randomBytes as randomBytes6, randomInt, randomUUID as randomUUID13, sign } from "node:crypto";
 var PROVIDER_ID18 = "trae-cn";
 var TRAE_CN_SITE = Object.freeze({
   id: PROVIDER_ID18,
@@ -19843,6 +19877,50 @@ function newTraeDevice() {
     machineId: randomBytes6(16).toString("hex")
   };
 }
+function newTraePkce() {
+  const codeVerifier = randomBytes6(48).toString("base64url");
+  const codeChallenge = createHash12("sha256").update(codeVerifier).digest("base64url");
+  return { codeVerifier, codeChallenge };
+}
+function newTraeDeviceKeyPair() {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", {
+    namedCurve: "P-256",
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" }
+  });
+  return { publicKeyPEM: publicKey, privateKeyPEM: privateKey };
+}
+function signTraeDeviceProof({
+  method = "POST",
+  path: path2 = "/trae/api/v3/oauth/ExchangeToken",
+  clientId,
+  refreshToken,
+  privateKeyPEM,
+  timestamp,
+  nonce
+} = {}) {
+  const ts = timestamp ?? Math.floor(Date.now() / 1e3);
+  const n = nonce ?? randomBytes6(16).toString("hex");
+  const payload = [method, path2, String(clientId ?? ""), String(refreshToken ?? ""), String(ts), n].join("\n");
+  const signature = sign("sha256", Buffer.from(payload), privateKeyPEM).toString("base64");
+  return { Signature: signature, Timestamp: ts, Nonce: n };
+}
+function traeDeviceInfo(device, publicKeyPEM, { site = TRAE_CN_SITE } = {}) {
+  return {
+    DeviceID: String(device?.deviceId ?? ""),
+    MachineID: String(device?.machineId ?? ""),
+    PlatformCode: "SOLO_PC",
+    DeviceType: "PC",
+    DeviceName: "Dockyard DSH",
+    DeviceModel: site.brand,
+    ClientVersion: site.ideVersion,
+    DevicePublicKey: publicKeyPEM,
+    DeviceBrand: site.brand,
+    DeviceCPU: site.deviceCpu,
+    OSInfo: site.deviceType,
+    OSVersion: site.osVersion
+  };
+}
 function traeWhen(value) {
   if (value === void 0 || value === null || value === "") return 0;
   if (typeof value === "string" && !/^\d+$/u.test(value.trim())) {
@@ -19885,7 +19963,7 @@ function readTraeCallback(params, { site = TRAE_CN_SITE, device } = {}) {
     host: String(params.get("host") ?? "")
   };
 }
-function traeAuthorizationUrl({ callback, device, site = TRAE_CN_SITE, traceId = randomUUID13() }) {
+function traeAuthorizationUrl({ callback, device, site = TRAE_CN_SITE, traceId = randomUUID13(), pkce = null }) {
   const query = new URLSearchParams({
     login_version: "1",
     auth_from: "solo",
@@ -19902,18 +19980,156 @@ function traeAuthorizationUrl({ callback, device, site = TRAE_CN_SITE, traceId =
     x_machine_id: device.machineId,
     x_device_brand: site.brand,
     x_device_type: site.deviceType,
-    x_os_version: `${site.osVersion} Pro`,
+    x_os_version: site.osVersion,
     x_env: "",
     x_app_version: site.ideVersion,
     x_app_type: "stable",
-    hide_saas_login: "false"
+    hide_saas_login: "false",
+    ...pkce?.codeChallenge ? { code_challenge: pkce.codeChallenge, code_challenge_method: "S256" } : {}
   });
   return `${site.webHost}/authorization?${query}`;
+}
+var REFRESH_INVALID_ERROR_CODES = /* @__PURE__ */ new Set([
+  "InvalidRefreshToken",
+  "RefreshTokenExpired",
+  "TokenExpired",
+  "InvalidGrant",
+  "token_expired"
+]);
+function exchangeTokenError(status, payload, fallbackMessage) {
+  const metaErr = payload?.ResponseMetadata?.Error;
+  const errCode = String(metaErr?.Code ?? payload?.code ?? "");
+  const errMsg = String(metaErr?.Message ?? payload?.message ?? fallbackMessage);
+  const error = new Error(errMsg);
+  error.status = status;
+  if (status === 401 || status === 403 || REFRESH_INVALID_ERROR_CODES.has(errCode) || /refresh.?token|expired|invalid/iu.test(errCode)) {
+    error.code = "AUTH_EXPIRED";
+  } else if (errCode) {
+    error.code = errCode;
+  }
+  error.detail = payload;
+  return error;
+}
+async function exchangeTraeTokenByAuthCode({
+  authCode,
+  codeVerifier,
+  device,
+  deviceKeyPair,
+  site = TRAE_CN_SITE,
+  fetchImpl = fetch,
+  timeoutMs = 3e4
+} = {}) {
+  const response = await fetchImpl(`${site.authHost}/trae/api/v3/oauth/ExchangeToken`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", "x-cloudide-token": "" },
+    body: JSON.stringify({
+      ClientID: site.clientId,
+      AuthCode: authCode,
+      CodeVerifier: codeVerifier,
+      DeviceInfo: traeDeviceInfo(device, deviceKeyPair?.publicKeyPEM ?? "", { site }),
+      IDEVersion: site.ideVersion
+    }),
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  const data = await response.json().catch(() => null);
+  const result = data?.Result;
+  if (!response.ok || !result?.Token) {
+    throw exchangeTokenError(response.status, data, `Trae CN AuthCode \u6362\u53D6\u4EE4\u724C\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+  }
+  let profile = null;
+  try {
+    const infoRes = await fetchImpl(`${site.authHost}/cloudide/api/v3/trae/GetUserInfo`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "x-cloudide-token": result.Token,
+        Authorization: `Cloud-IDE-JWT ${result.Token}`
+      },
+      body: JSON.stringify({ ReqSource: "IDE", IDEVersion: site.ideVersion, GetUIDFusionInfo: true }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (infoRes.ok) {
+      const infoJson = await infoRes.json().catch(() => null);
+      profile = infoJson?.Result ?? null;
+    }
+  } catch {
+  }
+  return {
+    token: result.Token,
+    refreshToken: result.RefreshToken ?? "",
+    expiresAt: traeWhen(result.TokenExpireAt),
+    refreshExpiresAt: traeWhen(result.RefreshExpireAt),
+    clientId: result.ClientID ?? site.clientId,
+    uid: String(profile?.UserID ?? result.UserID ?? ""),
+    name: String(profile?.ScreenName ?? profile?.UserName ?? ""),
+    email: String(profile?.Email ?? ""),
+    device,
+    deviceKeyPair
+  };
+}
+async function exchangeTraeTokenByRefreshToken({
+  credential,
+  site = TRAE_CN_SITE,
+  fetchImpl = fetch,
+  timeoutMs = 3e4
+} = {}) {
+  if (!credential?.refreshToken || !credential?.deviceKeyPair?.publicKeyPEM || !credential?.deviceKeyPair?.privateKeyPEM) {
+    const error = new Error("Trae CN \u7F3A\u5C11\u7EED\u671F\u6240\u9700\u7684 refreshToken \u6216\u8BBE\u5907\u5BC6\u94A5\uFF0C\u8BF7\u91CD\u65B0\u6388\u6743\u767B\u5F55");
+    error.code = "AUTH_EXPIRED";
+    throw error;
+  }
+  const clientId = credential.clientId ?? site.clientId;
+  const proof = signTraeDeviceProof({
+    method: "POST",
+    path: "/trae/api/v3/oauth/ExchangeToken",
+    clientId,
+    refreshToken: credential.refreshToken,
+    privateKeyPEM: credential.deviceKeyPair.privateKeyPEM
+  });
+  const response = await fetchImpl(`${site.authHost}/trae/api/v3/oauth/ExchangeToken`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...credential.token ? { "x-cloudide-token": credential.token, Authorization: `Cloud-IDE-JWT ${credential.token}` } : {}
+    },
+    body: JSON.stringify({
+      ClientID: clientId,
+      ClientSecret: "",
+      RefreshToken: credential.refreshToken,
+      DeviceInfo: traeDeviceInfo(credential.device, credential.deviceKeyPair.publicKeyPEM, { site }),
+      DeviceProof: proof,
+      IDEVersion: site.ideVersion
+    }),
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  const data = await response.json().catch(() => null);
+  const result = data?.Result;
+  if (!response.ok || !result?.Token) {
+    throw exchangeTokenError(response.status, data, `Trae CN \u4EE4\u724C\u7EED\u671F\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+  }
+  return {
+    ...credential,
+    token: result.Token,
+    refreshToken: result.RefreshToken || credential.refreshToken,
+    expiresAt: traeWhen(result.TokenExpireAt) || credential.expiresAt || null,
+    refreshExpiresAt: traeWhen(result.RefreshExpireAt) || credential.refreshExpiresAt || null,
+    clientId: result.ClientID ?? clientId,
+    lastRefreshedAt: Date.now()
+  };
 }
 var SIGN_IN_PAGE = (ok, title, message) => `<!doctype html><html><head><meta charset="utf-8">
 <title>${title}</title></head><body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:40px;max-width:640px;line-height:1.6">
 <h2>${ok ? "\u2705" : "\u274C"} ${title}</h2><p>${message}</p></body></html>`;
-async function startTraeSignIn({ site = TRAE_CN_SITE, timeoutMs = 6e5, device = newTraeDevice() } = {}) {
+async function startTraeSignIn({
+  site = TRAE_CN_SITE,
+  timeoutMs = 6e5,
+  device = newTraeDevice(),
+  pkce = newTraePkce(),
+  deviceKeyPair = newTraeDeviceKeyPair(),
+  fetchImpl = fetch
+} = {}) {
   let settle;
   const done = new Promise((resolve2) => {
     settle = resolve2;
@@ -19924,7 +20140,7 @@ async function startTraeSignIn({ site = TRAE_CN_SITE, timeoutMs = 6e5, device = 
     finished = true;
     settle(value);
   };
-  const server = createServer2((req, res) => {
+  const server = createServer2(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const cors = {
       "Access-Control-Allow-Origin": "*",
@@ -19955,7 +20171,30 @@ async function startTraeSignIn({ site = TRAE_CN_SITE, timeoutMs = 6e5, device = 
       return;
     }
     try {
-      const credential = readTraeCallback(params, { site, device });
+      let credential;
+      const authCodeRaw = params.get("authCodeInfo");
+      if (authCodeRaw) {
+        const authCodeInfo = parseJsonish(authCodeRaw);
+        const authCode = authCodeInfo.AuthCode ?? authCodeInfo.authCode ?? "";
+        if (!authCode) {
+          throw new Error(`${site.name} \u6388\u6743\u56DE\u8C03\u7F3A\u5C11 AuthCode`);
+        }
+        credential = await exchangeTraeTokenByAuthCode({
+          authCode,
+          codeVerifier: pkce.codeVerifier,
+          device,
+          deviceKeyPair,
+          site,
+          fetchImpl
+        });
+        const info = parseJsonish(params.get("userInfo"));
+        credential.uid = credential.uid || String(info.UserID ?? info.userId ?? params.get("userId") ?? "");
+        credential.name = credential.name || String(info.ScreenName ?? info.screenName ?? info.UserName ?? "");
+        credential.email = credential.email || String(info.Email ?? info.email ?? "");
+      } else {
+        credential = readTraeCallback(params, { site, device });
+        credential.deviceKeyPair = deviceKeyPair;
+      }
       finish({ ok: true, credential });
       html(SIGN_IN_PAGE(true, "\u767B\u5F55\u6210\u529F", `${credential.name || credential.uid || "\u8D26\u53F7"} \u5DF2\u63A5\u5165 Dockyard DSH\uFF0C\u53EF\u4EE5\u5173\u95ED\u6B64\u9875\u9762\u3002`));
     } catch (error) {
@@ -19968,7 +20207,7 @@ async function startTraeSignIn({ site = TRAE_CN_SITE, timeoutMs = 6e5, device = 
     server.listen(0, "127.0.0.1", resolve2);
   });
   const callback = `http://127.0.0.1:${server.address().port}/authorize`;
-  const authorizationUrl = traeAuthorizationUrl({ callback, device, site });
+  const authorizationUrl = traeAuthorizationUrl({ callback, device, site, pkce });
   const timer = setTimeout(() => finish({ ok: false, error: "\u767B\u5F55\u8D85\u65F6" }), timeoutMs);
   const close = () => {
     clearTimeout(timer);
@@ -20277,8 +20516,20 @@ function createTraeNativeExecutor({
           const reportedUsage = traeUsageCandidate(data, event);
           if (reportedUsage) rawUsage = { ...rawUsage ?? {}, ...reportedUsage };
           if (event === "error") {
-            const message = data?.message ?? "Trae CN \u8FD4\u56DE\u4E86\u9519\u8BEF";
+            const code = Number(data?.code) || 0;
+            const rawMessage = data?.message ?? "Trae CN \u8FD4\u56DE\u4E86\u9519\u8BEF";
+            const isRateLimit = code === 4011 || /rate limit/iu.test(rawMessage);
+            const message = code === 4011 ? `Trae CN \u8BF7\u6C42\u53D7\u9650\uFF08code=4011\uFF09\uFF1A${rawMessage}\uFF08\u82E5\u6301\u7EED\u62A5\u9519\uFF0C\u8BF7\u5728 Dockyard \u5237\u65B0\u6216\u91CD\u65B0\u6388\u6743 Trae CN\uFF09` : rawMessage;
             const error = new Error(message);
+            if (isRateLimit) {
+              error.code = "RATE_LIMIT";
+              error.status = 429;
+            } else if (code === 4026 || /context length has exceeded/iu.test(rawMessage)) {
+              error.code = "CONTEXT_TOO_LONG";
+            } else if (code === 1001) {
+              error.code = "AUTH_EXPIRED";
+              error.status = 401;
+            }
             error.detail = data;
             throw error;
           }
@@ -20478,8 +20729,10 @@ function mergeTraeCnRoster(models, roster) {
     return merged;
   });
 }
-var TraeCnSubscriptionDriver = class {
+var TraeCnSubscriptionDriver = class _TraeCnSubscriptionDriver {
+  static #RENEW_WINDOW_MS = 24 * 60 * 60 * 1e3;
   #sessions = /* @__PURE__ */ new Map();
+  #refreshPromises = /* @__PURE__ */ new Map();
   #requestExecutor;
   constructor({
     site = TRAE_CN_SITE,
@@ -20602,7 +20855,8 @@ var TraeCnSubscriptionDriver = class {
         uid: credential.uid,
         name: credential.name ?? null,
         email: credential.email ?? null,
-        device: credential.device
+        device: credential.device,
+        deviceKeyPair: credential.deviceKeyPair ?? null
       });
       const stored = await context.secretStore.read(ref).catch(() => null);
       if (!stored?.token) {
@@ -20619,7 +20873,7 @@ var TraeCnSubscriptionDriver = class {
       subscription: { plan: null, status: "active" },
       refresh: {
         accessTokenExpiresAt: credential.expiresAt ? new Date(credential.expiresAt).toISOString() : null,
-        refreshable: Boolean(credential.refreshToken)
+        refreshable: Boolean(credential.refreshToken && credential.deviceKeyPair?.privateKeyPEM)
       },
       resources: {
         transport: "trae_cn_llm_utils_chat",
@@ -20678,8 +20932,9 @@ var TraeCnSubscriptionDriver = class {
     }
   }
   async refreshAccount(account, context = {}) {
-    const credential = await this.#credentialOf(account, context);
+    let credential = await this.#credentialOf(account, context);
     if (credential) {
+      credential = await this.#ensureFreshCredential(account, credential, context);
       await claimTraeDailyCredits({
         credential,
         site: this.site,
@@ -20687,13 +20942,64 @@ var TraeCnSubscriptionDriver = class {
       }).catch(() => {
       });
     }
+    let quota;
+    try {
+      quota = await this.getQuota(account, context);
+    } catch (error) {
+      if (error?.code === "AUTH_EXPIRED" && this.#canRefresh(credential)) {
+        await this.#ensureFreshCredential(account, credential, context, { force: true });
+        credential = await this.#credentialOf(account, context) ?? credential;
+        quota = await this.getQuota(account, context);
+      } else {
+        throw error;
+      }
+    }
     return {
       health: {
         status: "healthy",
         lastCheckedAt: (/* @__PURE__ */ new Date()).toISOString()
       },
-      quota: await this.getQuota(account, context)
+      quota,
+      ...credential ? {
+        refresh: {
+          accessTokenExpiresAt: credential.expiresAt ? new Date(credential.expiresAt).toISOString() : null,
+          lastRefreshedAt: credential.lastRefreshedAt ? new Date(credential.lastRefreshedAt).toISOString() : null,
+          refreshable: this.#canRefresh(credential)
+        }
+      } : {}
     };
+  }
+  #canRefresh(credential) {
+    return Boolean(
+      credential?.refreshToken && credential?.deviceKeyPair?.publicKeyPEM && credential?.deviceKeyPair?.privateKeyPEM
+    );
+  }
+  async #ensureFreshCredential(account, credential, context = {}, { force = false } = {}) {
+    if (!this.#canRefresh(credential)) return credential;
+    const expiresAt = Number(credential?.expiresAt) || 0;
+    const needsRefresh = force || !credential?.token || expiresAt > 0 && Date.now() >= expiresAt - _TraeCnSubscriptionDriver.#RENEW_WINDOW_MS;
+    if (!needsRefresh) return credential;
+    const ref = account?.auth?.credentialRef ?? account?.credentialRef;
+    const key = ref || credential.uid || "trae-cn";
+    if (this.#refreshPromises.has(key)) {
+      return this.#refreshPromises.get(key);
+    }
+    const promise = (async () => {
+      const updated = await exchangeTraeTokenByRefreshToken({
+        credential,
+        site: this.site,
+        fetchImpl: this.fetchImpl
+      });
+      if (ref && context?.secretStore) {
+        await context.secretStore.write(ref, updated).catch(() => {
+        });
+      }
+      return updated;
+    })().finally(() => {
+      this.#refreshPromises.delete(key);
+    });
+    this.#refreshPromises.set(key, promise);
+    return promise;
   }
   async #credentialOf(account, context = {}) {
     const ref = account?.auth?.credentialRef ?? account?.credentialRef;
@@ -20709,18 +21015,37 @@ var TraeCnSubscriptionDriver = class {
     const inv = isEnvelope ? requestOrEnvelope.invocation : invocation;
     const ctx = isEnvelope ? requestOrEnvelope.context ?? {} : context;
     const executor = ctx?.requestExecutor ?? this.#requestExecutor;
-    const credential = (isEnvelope ? requestOrEnvelope.credential : null) ?? await this.#credentialOf(inv?.auth ?? inv ?? {}, ctx);
+    const accountLike = inv?.auth ?? inv ?? {};
+    let credential = (isEnvelope ? requestOrEnvelope.credential : null) ?? await this.#credentialOf(accountLike, ctx);
     if (!credential) {
       throw new Error("Trae CN \u8D26\u53F7\u7F3A\u5C11\u767B\u5F55\u51ED\u636E\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
     }
-    return executor({
+    if (this.#canRefresh(credential)) {
+      try {
+        credential = await this.#ensureFreshCredential(accountLike, credential, ctx);
+      } catch (error) {
+        if (!credential.token || Number(credential.expiresAt) > 0 && Date.now() >= Number(credential.expiresAt)) {
+          throw error;
+        }
+      }
+    }
+    const runWith = (cred) => executor({
       request: {
         ...request,
         signal: request?.signal ?? ctx?.signal ?? inv?.signal
       },
-      credential,
+      credential: cred,
       signal: request?.signal ?? ctx?.signal ?? inv?.signal
     });
+    try {
+      return await runWith(credential);
+    } catch (error) {
+      if ((error?.code === "AUTH_EXPIRED" || error?.status === 401) && this.#canRefresh(credential)) {
+        const refreshed = await this.#ensureFreshCredential(accountLike, credential, ctx, { force: true });
+        return await runWith(refreshed);
+      }
+      throw error;
+    }
   }
   async stream(request, invocation, context = {}) {
     return this.invoke(request, invocation, context);
@@ -20751,7 +21076,7 @@ function createTraeCnModule({ driver = {} } = {}) {
 }
 
 // modules/provider-agentrouter/src/driver.mjs
-import { createHash as createHash12 } from "node:crypto";
+import { createHash as createHash13 } from "node:crypto";
 
 // modules/provider-agentrouter/src/native-transport.mjs
 var PROVIDER_ID19 = "agentrouter";
@@ -21255,7 +21580,7 @@ var BUILTIN_AGENTROUTER_MODELS = Object.freeze([
   { id: "gpt-6.2-astra", name: "GPT-6.2 Astra", contextWindow: GPT_6_2_CONTEXT_FALLBACK, maxTokens: 32768, inputModalities: ["text"], reasoning: AGENTROUTER_REASONING }
 ]);
 function fingerprintApiKey3(apiKey) {
-  return createHash12("sha256").update(String(apiKey)).digest("hex").slice(0, 16);
+  return createHash13("sha256").update(String(apiKey)).digest("hex").slice(0, 16);
 }
 function maskApiKey4(apiKey) {
   const value = String(apiKey ?? "");
@@ -21499,7 +21824,7 @@ function createAgentRouterModule({ driver = {} } = {}) {
 
 // modules/provider-croil-free/src/native-transport.mjs
 import { execFile as execFile2 } from "node:child_process";
-import { createHash as createHash13 } from "node:crypto";
+import { createHash as createHash14 } from "node:crypto";
 import { promisify } from "node:util";
 var execFileAsync = promisify(execFile2);
 var PROVIDER_ID21 = "croli-free";
@@ -21569,7 +21894,7 @@ function firstString13(...values) {
   return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
 }
 function fingerprintCroliKey(key) {
-  return createHash13("sha256").update(String(key ?? "")).digest("hex").slice(0, 16);
+  return createHash14("sha256").update(String(key ?? "")).digest("hex").slice(0, 16);
 }
 function maskCroliKey(key) {
   const value = String(key ?? "");
@@ -22036,6 +22361,14 @@ function describeCroliFreeFailure(error, request, body) {
   }
   return error;
 }
+function isStaleProxyError(error) {
+  if (!error) return false;
+  if (error.code === "TRANSPORT") return true;
+  if (error.status === 401 || error.status === 403 || error.status === 404) return true;
+  const causeCode = error.cause?.code ?? error.cause?.cause?.code;
+  if (causeCode === "ECONNREFUSED" || causeCode === "ECONNRESET") return true;
+  return /\bfetch failed\b|ECONNREFUSED/iu.test(String(error.message ?? ""));
+}
 function createCroliFreeNativeExecutor({
   env = process.env,
   timeoutMs = 3e5,
@@ -22045,35 +22378,33 @@ function createCroliFreeNativeExecutor({
   proxyResolver = null
 } = {}) {
   let cachedEndpoint = null;
+  const discoverLive = async () => {
+    const resolved = proxyResolver ? await proxyResolver().catch(() => null) : await discoverCroliProxy().catch(() => null);
+    const normalized = normalizeCroliProxyBaseUrl(resolved?.baseUrl);
+    if (!normalized) return null;
+    return { baseUrl: normalized, token: resolved?.token ?? null };
+  };
   const resolveEndpoint = async (credentialToken, credentialBaseUrl) => {
+    if (baseUrl) {
+      return { url: `${String(baseUrl).replace(/\/+$/u, "")}/v1/messages`, token: credentialToken, canRediscover: false };
+    }
+    if (cachedEndpoint) return { ...cachedEndpoint, canRediscover: true };
     const storedBase = normalizeCroliProxyBaseUrl(credentialBaseUrl);
-    if (baseUrl) return { url: `${String(baseUrl).replace(/\/+$/u, "")}/v1/messages`, token: credentialToken };
-    if (storedBase) return { url: `${storedBase}/v1/messages`, token: credentialToken };
-    if (proxyResolver) {
-      const resolved = await proxyResolver();
-      if (resolved?.baseUrl) return { url: `${resolved.baseUrl.replace(/\/+$/u, "")}/v1/messages`, token: credentialToken ?? resolved.token };
+    if (storedBase) return { url: `${storedBase}/v1/messages`, token: credentialToken, canRediscover: true };
+    const live = await discoverLive();
+    if (live) {
+      cachedEndpoint = { url: `${live.baseUrl}/v1/messages`, token: credentialToken ?? live.token };
+      return { ...cachedEndpoint, canRediscover: true };
     }
-    if (cachedEndpoint) return cachedEndpoint;
-    const discovered = await discoverCroliProxy().catch(() => null);
-    if (discovered) {
-      cachedEndpoint = { url: `${discovered.baseUrl}/v1/messages`, token: credentialToken ?? discovered.token };
-      return cachedEndpoint;
-    }
-    return { url: `${CROLI_FREE_FALLBACK_BASE}/v1/messages`, token: credentialToken };
+    return { url: `${CROLI_FREE_FALLBACK_BASE}/v1/messages`, token: credentialToken, canRediscover: true };
   };
   const executor = async ({ request = {}, credential, context = {} } = {}) => {
     const credentialToken = firstString13(credential?.apiKey, credential?.token, credential?.access, env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN);
-    const { url, token } = await resolveEndpoint(credentialToken, credential?.baseUrl);
-    if (!token) {
+    const endpoint2 = await resolveEndpoint(credentialToken, credential?.baseUrl);
+    if (!endpoint2.token) {
       const error = nativeProviderError(PROVIDER_ID21, "Croli Free \u4EE3\u7406\u4EE4\u724C\u4E0D\u53EF\u7528\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55\uFF0C\u7B49\u5F85\u5176 ACP \u5B50\u8FDB\u7A0B\u62C9\u8D77\u540E\u518D\u8BD5");
       error.code = "AUTH_REQUIRED";
       throw error;
-    }
-    let safeUrl;
-    try {
-      safeUrl = validateNativeEndpoint(url, { providerId: PROVIDER_ID21 });
-    } catch {
-      safeUrl = url;
     }
     const body = await buildCroliFreeRequest(request, context);
     const model = String(request?.model ?? body?.model ?? "unknown");
@@ -22084,15 +22415,41 @@ function createCroliFreeNativeExecutor({
         throw contextOverflowError(model, estimated);
       }
     }
-    let response;
-    try {
-      response = await fetchNativeResponse(safeUrl, {
+    const send = (targetUrl, targetToken) => {
+      let safeUrl;
+      try {
+        safeUrl = validateNativeEndpoint(targetUrl, { providerId: PROVIDER_ID21 });
+      } catch {
+        safeUrl = targetUrl;
+      }
+      return fetchNativeResponse(safeUrl, {
         method: "POST",
-        headers: croliFreeHeaders(token, { userAgent }),
+        headers: croliFreeHeaders(targetToken, { userAgent }),
         body: JSON.stringify(body),
         signal: context.signal
       }, { providerId: PROVIDER_ID21, timeoutMs, fetchImpl });
+    };
+    let response;
+    try {
+      response = await send(endpoint2.url, endpoint2.token);
     } catch (error) {
+      if (endpoint2.canRediscover && isStaleProxyError(error)) {
+        cachedEndpoint = null;
+        const live = await discoverLive();
+        if (live?.baseUrl) {
+          const liveUrl = `${live.baseUrl}/v1/messages`;
+          const liveToken = live.token ?? credentialToken;
+          if (liveToken && (liveUrl !== endpoint2.url || liveToken !== endpoint2.token)) {
+            cachedEndpoint = { url: liveUrl, token: liveToken };
+            try {
+              response = await send(liveUrl, liveToken);
+              return streamAnthropicResponse(response);
+            } catch (retryError) {
+              throw describeCroliFreeFailure(retryError, request, body);
+            }
+          }
+        }
+      }
       throw describeCroliFreeFailure(error, request, body);
     }
     return streamAnthropicResponse(response);
@@ -22210,29 +22567,41 @@ function createCroliFreeCatalogLoader({
       }
       if (Array.isArray(accounts) && accounts[0]?.auth?.apiKey) token = token ?? accounts[0].auth.apiKey;
     }
-    if (token && base) {
+    const fetchModels = async (targetBase, targetToken) => {
+      if (!targetBase || !targetToken) return null;
       try {
-        const response = await fetchImpl(`${String(base).replace(/\/+$/u, "")}/v1/models`, {
+        const response = await fetchImpl(`${String(targetBase).replace(/\/+$/u, "")}/v1/models`, {
           headers: {
             Accept: "application/json",
-            "x-api-key": token,
-            authorization: `Bearer ${token}`,
+            "x-api-key": targetToken,
+            authorization: `Bearer ${targetToken}`,
             "anthropic-version": "2023-06-01",
             "user-agent": userAgent
           },
           signal: AbortSignal.timeout(2e4)
         });
-        if (response.ok) {
-          const body = await response.json().catch(() => null);
-          const models = parseCroliFreeCatalog(body);
-          if (models.length > 0) {
-            cached = { models, source: "croli_free_live_catalog" };
-            cachedAt = now;
-            return cached;
-          }
-        }
+        if (!response.ok) return null;
+        const body = await response.json().catch(() => null);
+        const models2 = parseCroliFreeCatalog(body);
+        return models2.length > 0 ? models2 : null;
       } catch {
+        return null;
       }
+    };
+    let models = await fetchModels(base, token);
+    if (!models) {
+      const discovered = await (proxyResolver ?? discoverCroliProxy)().catch(() => null);
+      if (discovered?.baseUrl) {
+        const liveToken = discovered.token ?? token;
+        if (discovered.baseUrl !== base || liveToken !== token) {
+          models = await fetchModels(discovered.baseUrl, liveToken);
+        }
+      }
+    }
+    if (models) {
+      cached = { models, source: "croli_free_live_catalog" };
+      cachedAt = now;
+      return cached;
     }
     cached = {
       models: BUILTIN_CROLI_FREE_MODELS.map((model) => ({ ...model })),
@@ -22352,6 +22721,17 @@ var CroliFreeDriver = class {
       }
     }
     const discovered = await this.proxyResolver().catch(() => null);
+    if (discovered?.baseUrl && discovered?.token && context.secretStore && account?.auth?.credentialRef && credential?.source !== "manual_proxy_token" && (credential?.baseUrl !== discovered.baseUrl || credential?.apiKey !== discovered.token)) {
+      await context.secretStore.write(account.auth.credentialRef, {
+        ...credential ?? {},
+        type: "croli_free_proxy",
+        providerId: PROVIDER_ID22,
+        apiKey: discovered.token,
+        baseUrl: discovered.baseUrl,
+        displayName: credential?.displayName || account?.displayName || "Croli Free"
+      }).catch(() => {
+      });
+    }
     const baseUrl = discovered?.baseUrl ?? credential?.baseUrl ?? null;
     const token = discovered?.token ?? credential?.apiKey ?? null;
     const usage = await fetchCroliFreeUsage({ fetchImpl: this.fetchImpl, baseUrl, token });
@@ -24299,9 +24679,9 @@ var dockyardDshConstants = Object.freeze({
 });
 
 // packages/dsh-plugin/src/dockyard-credential-store.mjs
-import { createHash as createHash14 } from "node:crypto";
+import { createHash as createHash15 } from "node:crypto";
 function dshCredentialRef(ref) {
-  const digest = createHash14("sha256").update(String(ref)).digest("hex");
+  const digest = createHash15("sha256").update(String(ref)).digest("hex");
   return `DOCKYARD_DSH_${digest}`;
 }
 function parseCredential(value) {

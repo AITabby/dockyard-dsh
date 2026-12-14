@@ -8,6 +8,7 @@ import {
   TRAE_CN_SITE,
   createTraeNativeExecutor,
   claimTraeDailyCredits,
+  exchangeTraeTokenByRefreshToken,
   readTraeCredits,
   readTraeModelRoster,
   startTraeSignIn,
@@ -70,7 +71,9 @@ export function mergeTraeCnRoster(models, roster) {
 }
 
 export class TraeCnSubscriptionDriver {
+  static #RENEW_WINDOW_MS = 24 * 60 * 60 * 1000;
   #sessions = new Map();
+  #refreshPromises = new Map();
   #requestExecutor;
 
   constructor({
@@ -207,6 +210,7 @@ export class TraeCnSubscriptionDriver {
         name: credential.name ?? null,
         email: credential.email ?? null,
         device: credential.device,
+        deviceKeyPair: credential.deviceKeyPair ?? null,
       });
       // Read it back: a store that silently drops the object leaves an account
       // that looks connected and fails on its first request.
@@ -225,7 +229,7 @@ export class TraeCnSubscriptionDriver {
       subscription: { plan: null, status: "active" },
       refresh: {
         accessTokenExpiresAt: credential.expiresAt ? new Date(credential.expiresAt).toISOString() : null,
-        refreshable: Boolean(credential.refreshToken),
+        refreshable: Boolean(credential.refreshToken && credential.deviceKeyPair?.privateKeyPEM),
       },
       resources: {
         transport: "trae_cn_llm_utils_chat",
@@ -295,26 +299,81 @@ export class TraeCnSubscriptionDriver {
   }
 
   async refreshAccount(account, context = {}) {
-    const credential = await this.#credentialOf(account, context);
-    // The daily 100 credits are worth claiming on every refresh, but a failed
-    // check-in must never make the account look broken.
+    let credential = await this.#credentialOf(account, context);
     if (credential) {
+      credential = await this.#ensureFreshCredential(account, credential, context);
+      // The daily 100 credits are worth claiming on every refresh, but a failed
+      // check-in must never make the account look broken.
       await claimTraeDailyCredits({
         credential,
         site: this.site,
         fetchImpl: this.fetchImpl,
       }).catch(() => {});
     }
-    // Trae renews a JWT through a device-signed ExchangeToken, which this
-    // provider does not implement yet: the account keeps working until its
-    // token expires, then the user signs in again.
+    let quota;
+    try {
+      quota = await this.getQuota(account, context);
+    } catch (error) {
+      if (error?.code === "AUTH_EXPIRED" && this.#canRefresh(credential)) {
+        await this.#ensureFreshCredential(account, credential, context, { force: true });
+        credential = await this.#credentialOf(account, context) ?? credential;
+        quota = await this.getQuota(account, context);
+      } else {
+        throw error;
+      }
+    }
     return {
       health: {
         status: "healthy",
         lastCheckedAt: new Date().toISOString(),
       },
-      quota: await this.getQuota(account, context),
+      quota,
+      ...(credential ? {
+        refresh: {
+          accessTokenExpiresAt: credential.expiresAt ? new Date(credential.expiresAt).toISOString() : null,
+          lastRefreshedAt: credential.lastRefreshedAt ? new Date(credential.lastRefreshedAt).toISOString() : null,
+          refreshable: this.#canRefresh(credential),
+        },
+      } : {}),
     };
+  }
+
+  #canRefresh(credential) {
+    return Boolean(
+      credential?.refreshToken
+      && credential?.deviceKeyPair?.publicKeyPEM
+      && credential?.deviceKeyPair?.privateKeyPEM,
+    );
+  }
+
+  async #ensureFreshCredential(account, credential, context = {}, { force = false } = {}) {
+    if (!this.#canRefresh(credential)) return credential;
+    const expiresAt = Number(credential?.expiresAt) || 0;
+    const needsRefresh = force
+      || !credential?.token
+      || (expiresAt > 0 && Date.now() >= expiresAt - TraeCnSubscriptionDriver.#RENEW_WINDOW_MS);
+    if (!needsRefresh) return credential;
+
+    const ref = account?.auth?.credentialRef ?? account?.credentialRef;
+    const key = ref || credential.uid || "trae-cn";
+    if (this.#refreshPromises.has(key)) {
+      return this.#refreshPromises.get(key);
+    }
+    const promise = (async () => {
+      const updated = await exchangeTraeTokenByRefreshToken({
+        credential,
+        site: this.site,
+        fetchImpl: this.fetchImpl,
+      });
+      if (ref && context?.secretStore) {
+        await context.secretStore.write(ref, updated).catch(() => {});
+      }
+      return updated;
+    })().finally(() => {
+      this.#refreshPromises.delete(key);
+    });
+    this.#refreshPromises.set(key, promise);
+    return promise;
   }
 
   async #credentialOf(account, context = {}) {
@@ -333,19 +392,38 @@ export class TraeCnSubscriptionDriver {
     const inv = isEnvelope ? requestOrEnvelope.invocation : invocation;
     const ctx = isEnvelope ? (requestOrEnvelope.context ?? {}) : context;
     const executor = ctx?.requestExecutor ?? this.#requestExecutor;
-    const credential = (isEnvelope ? requestOrEnvelope.credential : null)
-      ?? await this.#credentialOf(inv?.auth ?? inv ?? {}, ctx);
+    const accountLike = inv?.auth ?? inv ?? {};
+    let credential = (isEnvelope ? requestOrEnvelope.credential : null)
+      ?? await this.#credentialOf(accountLike, ctx);
     if (!credential) {
       throw new Error("Trae CN 账号缺少登录凭据，请重新登录");
     }
-    return executor({
+    if (this.#canRefresh(credential)) {
+      try {
+        credential = await this.#ensureFreshCredential(accountLike, credential, ctx);
+      } catch (error) {
+        if (!credential.token || (Number(credential.expiresAt) > 0 && Date.now() >= Number(credential.expiresAt))) {
+          throw error;
+        }
+      }
+    }
+    const runWith = (cred) => executor({
       request: {
         ...request,
         signal: request?.signal ?? ctx?.signal ?? inv?.signal,
       },
-      credential,
+      credential: cred,
       signal: request?.signal ?? ctx?.signal ?? inv?.signal,
     });
+    try {
+      return await runWith(credential);
+    } catch (error) {
+      if ((error?.code === "AUTH_EXPIRED" || error?.status === 401) && this.#canRefresh(credential)) {
+        const refreshed = await this.#ensureFreshCredential(accountLike, credential, ctx, { force: true });
+        return await runWith(refreshed);
+      }
+      throw error;
+    }
   }
 
   async stream(request, invocation, context = {}) {

@@ -18,12 +18,12 @@
  * `anthropic-version` header, and a Claude Code User-Agent, or the upstream
  * answers 403 Access denied before the token is even checked.
  *
- * The port rotates on every Croli launch; the route segment and token are
+ * The port and proxy token rotate on Croli restarts; the route segment is
  * stable for the life of the install. Discovery therefore reads the proxy
- * address back out of a running ACP child process (the same values Croli
- * itself injected), and falls back to the last known endpoint from the
- * credential store. Nothing here reads the device key or talks to
- * ds.croli.net directly.
+ * address and token back out of a running ACP child process (the same values
+ * Croli itself injected), and falls back to the last known endpoint from the
+ * credential store (rediscovering on connection or auth failure). Nothing here
+ * reads the device key or talks to ds.croli.net directly.
  *
  * The upstream accepts Anthropic Messages, OpenAI chat/completions and
  * OpenAI Responses on the same base. This transport speaks Anthropic
@@ -732,6 +732,15 @@ function describeCroliFreeFailure(error, request, body) {
   return error;
 }
 
+function isStaleProxyError(error) {
+  if (!error) return false;
+  if (error.code === "TRANSPORT") return true;
+  if (error.status === 401 || error.status === 403 || error.status === 404) return true;
+  const causeCode = error.cause?.code ?? error.cause?.cause?.code;
+  if (causeCode === "ECONNREFUSED" || causeCode === "ECONNRESET") return true;
+  return /\bfetch failed\b|ECONNREFUSED/iu.test(String(error.message ?? ""));
+}
+
 export function createCroliFreeNativeExecutor({
   env = process.env,
   timeoutMs = 300_000,
@@ -741,44 +750,48 @@ export function createCroliFreeNativeExecutor({
   proxyResolver = null,
 } = {}) {
   let cachedEndpoint = null;
+  const discoverLive = async () => {
+    const resolved = proxyResolver
+      ? await proxyResolver().catch(() => null)
+      : await discoverCroliProxy().catch(() => null);
+    const normalized = normalizeCroliProxyBaseUrl(resolved?.baseUrl);
+    if (!normalized) return null;
+    return { baseUrl: normalized, token: resolved?.token ?? null };
+  };
+
   const resolveEndpoint = async (credentialToken, credentialBaseUrl) => {
+    // Explicit constructor baseUrl is pinned (used in tests or fixed overrides).
+    if (baseUrl) {
+      return { url: `${String(baseUrl).replace(/\/+$/u, "")}/v1/messages`, token: credentialToken, canRediscover: false };
+    }
+    // Reuse a live-discovered endpoint cached in this process before falling
+    // back to the potentially stale credential coordinates.
+    if (cachedEndpoint) return { ...cachedEndpoint, canRediscover: true };
     // The address a user imported travels in the credential: it is the only
     // coordinate that can be right on a machine where Croli runs under a
     // different port, or where discovery cannot read it at all (Windows). It
     // must win over any hard-coded fallback, or a pasted address is silently
     // ignored and every request goes to the wrong port.
     const storedBase = normalizeCroliProxyBaseUrl(credentialBaseUrl);
-    if (baseUrl) return { url: `${String(baseUrl).replace(/\/+$/u, "")}/v1/messages`, token: credentialToken };
-    if (storedBase) return { url: `${storedBase}/v1/messages`, token: credentialToken };
-    if (proxyResolver) {
-      const resolved = await proxyResolver();
-      // The credential's own token wins: a discovered token belongs to the
-      // proxy this process can see, which may be a different Croli install
-      // than the one the stored address points at.
-      if (resolved?.baseUrl) return { url: `${resolved.baseUrl.replace(/\/+$/u, "")}/v1/messages`, token: credentialToken ?? resolved.token };
+    if (storedBase) return { url: `${storedBase}/v1/messages`, token: credentialToken, canRediscover: true };
+    const live = await discoverLive();
+    if (live) {
+      // The credential's own token wins on the initial attempt: a discovered
+      // token may belong to a different Croli install when the credential
+      // intentionally carries its own token. If it fails, retry uses live.token.
+      cachedEndpoint = { url: `${live.baseUrl}/v1/messages`, token: credentialToken ?? live.token };
+      return { ...cachedEndpoint, canRediscover: true };
     }
-    if (cachedEndpoint) return cachedEndpoint;
-    const discovered = await discoverCroliProxy().catch(() => null);
-    if (discovered) {
-      cachedEndpoint = { url: `${discovered.baseUrl}/v1/messages`, token: credentialToken ?? discovered.token };
-      return cachedEndpoint;
-    }
-    return { url: `${CROLI_FREE_FALLBACK_BASE}/v1/messages`, token: credentialToken };
+    return { url: `${CROLI_FREE_FALLBACK_BASE}/v1/messages`, token: credentialToken, canRediscover: true };
   };
 
   const executor = async ({ request = {}, credential, context = {} } = {}) => {
     const credentialToken = firstString(credential?.apiKey, credential?.token, credential?.access, env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN);
-    const { url, token } = await resolveEndpoint(credentialToken, credential?.baseUrl);
-    if (!token) {
+    const endpoint = await resolveEndpoint(credentialToken, credential?.baseUrl);
+    if (!endpoint.token) {
       const error = nativeProviderError(PROVIDER_ID, "Croli Free 代理令牌不可用；请先打开 Croli 并登录，等待其 ACP 子进程拉起后再试");
       error.code = "AUTH_REQUIRED";
       throw error;
-    }
-    let safeUrl;
-    try {
-      safeUrl = validateNativeEndpoint(url, { providerId: PROVIDER_ID });
-    } catch {
-      safeUrl = url;
     }
     const body = await buildCroliFreeRequest(request, context);
     const model = String(request?.model ?? body?.model ?? "unknown");
@@ -797,15 +810,41 @@ export function createCroliFreeNativeExecutor({
         throw contextOverflowError(model, estimated);
       }
     }
-    let response;
-    try {
-      response = await fetchNativeResponse(safeUrl, {
+    const send = (targetUrl, targetToken) => {
+      let safeUrl;
+      try {
+        safeUrl = validateNativeEndpoint(targetUrl, { providerId: PROVIDER_ID });
+      } catch {
+        safeUrl = targetUrl;
+      }
+      return fetchNativeResponse(safeUrl, {
         method: "POST",
-        headers: croliFreeHeaders(token, { userAgent }),
+        headers: croliFreeHeaders(targetToken, { userAgent }),
         body: JSON.stringify(body),
         signal: context.signal,
       }, { providerId: PROVIDER_ID, timeoutMs, fetchImpl });
+    };
+    let response;
+    try {
+      response = await send(endpoint.url, endpoint.token);
     } catch (error) {
+      if (endpoint.canRediscover && isStaleProxyError(error)) {
+        cachedEndpoint = null;
+        const live = await discoverLive();
+        if (live?.baseUrl) {
+          const liveUrl = `${live.baseUrl}/v1/messages`;
+          const liveToken = live.token ?? credentialToken;
+          if (liveToken && (liveUrl !== endpoint.url || liveToken !== endpoint.token)) {
+            cachedEndpoint = { url: liveUrl, token: liveToken };
+            try {
+              response = await send(liveUrl, liveToken);
+              return streamAnthropicResponse(response);
+            } catch (retryError) {
+              throw describeCroliFreeFailure(retryError, request, body);
+            }
+          }
+        }
+      }
       throw describeCroliFreeFailure(error, request, body);
     }
     return streamAnthropicResponse(response);

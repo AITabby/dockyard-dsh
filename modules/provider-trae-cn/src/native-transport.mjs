@@ -19,7 +19,7 @@
  * `400 bad request: binding: expr_path=app_version_code, cause=miss`.
  */
 import { createServer } from "node:http";
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, randomInt, randomUUID, sign } from "node:crypto";
 import { guardEmptyCompletion, normalizeUsage } from "../../../packages/providers/src/native-transport.mjs";
 
 export const PROVIDER_ID = "trae-cn";
@@ -374,6 +374,58 @@ export function newTraeDevice() {
   };
 }
 
+/** Generate a PKCE verifier/challenge pair (S256) for Trae CN OAuth. */
+export function newTraePkce() {
+  const codeVerifier = randomBytes(48).toString("base64url");
+  const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
+  return { codeVerifier, codeChallenge };
+}
+
+/** Generate a persistent ECDSA P-256 device keypair for ExchangeToken signing. */
+export function newTraeDeviceKeyPair() {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", {
+    namedCurve: "P-256",
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  return { publicKeyPEM: publicKey, privateKeyPEM: privateKey };
+}
+
+/** Sign a Trae CN ExchangeToken DeviceProof using the bound P-256 private key. */
+export function signTraeDeviceProof({
+  method = "POST",
+  path = "/trae/api/v3/oauth/ExchangeToken",
+  clientId,
+  refreshToken,
+  privateKeyPEM,
+  timestamp,
+  nonce,
+} = {}) {
+  const ts = timestamp ?? Math.floor(Date.now() / 1000);
+  const n = nonce ?? randomBytes(16).toString("hex");
+  const payload = [method, path, String(clientId ?? ""), String(refreshToken ?? ""), String(ts), n].join("\n");
+  const signature = sign("sha256", Buffer.from(payload), privateKeyPEM).toString("base64");
+  return { Signature: signature, Timestamp: ts, Nonce: n };
+}
+
+/** Build the DeviceInfo payload expected by Trae CN's ExchangeToken endpoint. */
+export function traeDeviceInfo(device, publicKeyPEM, { site = TRAE_CN_SITE } = {}) {
+  return {
+    DeviceID: String(device?.deviceId ?? ""),
+    MachineID: String(device?.machineId ?? ""),
+    PlatformCode: "SOLO_PC",
+    DeviceType: "PC",
+    DeviceName: "Dockyard DSH",
+    DeviceModel: site.brand,
+    ClientVersion: site.ideVersion,
+    DevicePublicKey: publicKeyPEM,
+    DeviceBrand: site.brand,
+    DeviceCPU: site.deviceCpu,
+    OSInfo: site.deviceType,
+    OSVersion: site.osVersion,
+  };
+}
+
 /** Parse one of Trae's expiry times: seconds, milliseconds, or ISO. */
 export function traeWhen(value) {
   if (value === undefined || value === null || value === "") return 0;
@@ -426,7 +478,7 @@ export function readTraeCallback(params, { site = TRAE_CN_SITE, device } = {}) {
 }
 
 /** The URL Trae CN's authorization page is opened at. */
-export function traeAuthorizationUrl({ callback, device, site = TRAE_CN_SITE, traceId = randomUUID() }) {
+export function traeAuthorizationUrl({ callback, device, site = TRAE_CN_SITE, traceId = randomUUID(), pkce = null }) {
   const query = new URLSearchParams({
     login_version: "1",
     auth_from: "solo",
@@ -443,13 +495,151 @@ export function traeAuthorizationUrl({ callback, device, site = TRAE_CN_SITE, tr
     x_machine_id: device.machineId,
     x_device_brand: site.brand,
     x_device_type: site.deviceType,
-    x_os_version: `${site.osVersion} Pro`,
+    x_os_version: site.osVersion,
     x_env: "",
     x_app_version: site.ideVersion,
     x_app_type: "stable",
     hide_saas_login: "false",
+    ...(pkce?.codeChallenge ? { code_challenge: pkce.codeChallenge, code_challenge_method: "S256" } : {}),
   });
   return `${site.webHost}/authorization?${query}`;
+}
+
+const REFRESH_INVALID_ERROR_CODES = new Set([
+  "InvalidRefreshToken",
+  "RefreshTokenExpired",
+  "TokenExpired",
+  "InvalidGrant",
+  "token_expired",
+]);
+
+function exchangeTokenError(status, payload, fallbackMessage) {
+  const metaErr = payload?.ResponseMetadata?.Error;
+  const errCode = String(metaErr?.Code ?? payload?.code ?? "");
+  const errMsg = String(metaErr?.Message ?? payload?.message ?? fallbackMessage);
+  const error = new Error(errMsg);
+  error.status = status;
+  if (status === 401 || status === 403 || REFRESH_INVALID_ERROR_CODES.has(errCode) || /refresh.?token|expired|invalid/iu.test(errCode)) {
+    error.code = "AUTH_EXPIRED";
+  } else if (errCode) {
+    error.code = errCode;
+  }
+  error.detail = payload;
+  return error;
+}
+
+/** Exchange an OAuth AuthCode + PKCE verifier for a device-bound JWT + refreshToken. */
+export async function exchangeTraeTokenByAuthCode({
+  authCode,
+  codeVerifier,
+  device,
+  deviceKeyPair,
+  site = TRAE_CN_SITE,
+  fetchImpl = fetch,
+  timeoutMs = 30_000,
+} = {}) {
+  const response = await fetchImpl(`${site.authHost}/trae/api/v3/oauth/ExchangeToken`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", "x-cloudide-token": "" },
+    body: JSON.stringify({
+      ClientID: site.clientId,
+      AuthCode: authCode,
+      CodeVerifier: codeVerifier,
+      DeviceInfo: traeDeviceInfo(device, deviceKeyPair?.publicKeyPEM ?? "", { site }),
+      IDEVersion: site.ideVersion,
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const data = await response.json().catch(() => null);
+  const result = data?.Result;
+  if (!response.ok || !result?.Token) {
+    throw exchangeTokenError(response.status, data, `Trae CN AuthCode 换取令牌失败（HTTP ${response.status}）`);
+  }
+  let profile = null;
+  try {
+    const infoRes = await fetchImpl(`${site.authHost}/cloudide/api/v3/trae/GetUserInfo`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "x-cloudide-token": result.Token,
+        Authorization: `Cloud-IDE-JWT ${result.Token}`,
+      },
+      body: JSON.stringify({ ReqSource: "IDE", IDEVersion: site.ideVersion, GetUIDFusionInfo: true }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (infoRes.ok) {
+      const infoJson = await infoRes.json().catch(() => null);
+      profile = infoJson?.Result ?? null;
+    }
+  } catch {
+    // Profile lookup is best-effort; callback userInfo still populates display fields.
+  }
+  return {
+    token: result.Token,
+    refreshToken: result.RefreshToken ?? "",
+    expiresAt: traeWhen(result.TokenExpireAt),
+    refreshExpiresAt: traeWhen(result.RefreshExpireAt),
+    clientId: result.ClientID ?? site.clientId,
+    uid: String(profile?.UserID ?? result.UserID ?? ""),
+    name: String(profile?.ScreenName ?? profile?.UserName ?? ""),
+    email: String(profile?.Email ?? ""),
+    device,
+    deviceKeyPair,
+  };
+}
+
+/** Renew an expiring Trae CN JWT using refreshToken + P-256 DeviceProof. */
+export async function exchangeTraeTokenByRefreshToken({
+  credential,
+  site = TRAE_CN_SITE,
+  fetchImpl = fetch,
+  timeoutMs = 30_000,
+} = {}) {
+  if (!credential?.refreshToken || !credential?.deviceKeyPair?.publicKeyPEM || !credential?.deviceKeyPair?.privateKeyPEM) {
+    const error = new Error("Trae CN 缺少续期所需的 refreshToken 或设备密钥，请重新授权登录");
+    error.code = "AUTH_EXPIRED";
+    throw error;
+  }
+  const clientId = credential.clientId ?? site.clientId;
+  const proof = signTraeDeviceProof({
+    method: "POST",
+    path: "/trae/api/v3/oauth/ExchangeToken",
+    clientId,
+    refreshToken: credential.refreshToken,
+    privateKeyPEM: credential.deviceKeyPair.privateKeyPEM,
+  });
+  const response = await fetchImpl(`${site.authHost}/trae/api/v3/oauth/ExchangeToken`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(credential.token ? { "x-cloudide-token": credential.token, Authorization: `Cloud-IDE-JWT ${credential.token}` } : {}),
+    },
+    body: JSON.stringify({
+      ClientID: clientId,
+      ClientSecret: "",
+      RefreshToken: credential.refreshToken,
+      DeviceInfo: traeDeviceInfo(credential.device, credential.deviceKeyPair.publicKeyPEM, { site }),
+      DeviceProof: proof,
+      IDEVersion: site.ideVersion,
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const data = await response.json().catch(() => null);
+  const result = data?.Result;
+  if (!response.ok || !result?.Token) {
+    throw exchangeTokenError(response.status, data, `Trae CN 令牌续期失败（HTTP ${response.status}）`);
+  }
+  return {
+    ...credential,
+    token: result.Token,
+    refreshToken: result.RefreshToken || credential.refreshToken,
+    expiresAt: traeWhen(result.TokenExpireAt) || credential.expiresAt || null,
+    refreshExpiresAt: traeWhen(result.RefreshExpireAt) || credential.refreshExpiresAt || null,
+    clientId: result.ClientID ?? clientId,
+    lastRefreshedAt: Date.now(),
+  };
 }
 
 const SIGN_IN_PAGE = (ok, title, message) => `<!doctype html><html><head><meta charset="utf-8">
@@ -462,7 +652,14 @@ const SIGN_IN_PAGE = (ok, title, message) => `<!doctype html><html><head><meta c
  * Resolves with the account's credential once the page calls back, or with the
  * page's error. The caller owns the returned `cancel`.
  */
-export async function startTraeSignIn({ site = TRAE_CN_SITE, timeoutMs = 600_000, device = newTraeDevice() } = {}) {
+export async function startTraeSignIn({
+  site = TRAE_CN_SITE,
+  timeoutMs = 600_000,
+  device = newTraeDevice(),
+  pkce = newTraePkce(),
+  deviceKeyPair = newTraeDeviceKeyPair(),
+  fetchImpl = fetch,
+} = {}) {
   let settle;
   const done = new Promise((resolve) => { settle = resolve; });
   let finished = false;
@@ -472,7 +669,7 @@ export async function startTraeSignIn({ site = TRAE_CN_SITE, timeoutMs = 600_000
     settle(value);
   };
 
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const cors = {
       "Access-Control-Allow-Origin": "*",
@@ -503,7 +700,30 @@ export async function startTraeSignIn({ site = TRAE_CN_SITE, timeoutMs = 600_000
       return;
     }
     try {
-      const credential = readTraeCallback(params, { site, device });
+      let credential;
+      const authCodeRaw = params.get("authCodeInfo");
+      if (authCodeRaw) {
+        const authCodeInfo = parseJsonish(authCodeRaw);
+        const authCode = authCodeInfo.AuthCode ?? authCodeInfo.authCode ?? "";
+        if (!authCode) {
+          throw new Error(`${site.name} 授权回调缺少 AuthCode`);
+        }
+        credential = await exchangeTraeTokenByAuthCode({
+          authCode,
+          codeVerifier: pkce.codeVerifier,
+          device,
+          deviceKeyPair,
+          site,
+          fetchImpl,
+        });
+        const info = parseJsonish(params.get("userInfo"));
+        credential.uid = credential.uid || String(info.UserID ?? info.userId ?? params.get("userId") ?? "");
+        credential.name = credential.name || String(info.ScreenName ?? info.screenName ?? info.UserName ?? "");
+        credential.email = credential.email || String(info.Email ?? info.email ?? "");
+      } else {
+        credential = readTraeCallback(params, { site, device });
+        credential.deviceKeyPair = deviceKeyPair;
+      }
       finish({ ok: true, credential });
       html(SIGN_IN_PAGE(true, "登录成功", `${credential.name || credential.uid || "账号"} 已接入 Dockyard DSH，可以关闭此页面。`));
     } catch (error) {
@@ -517,7 +737,7 @@ export async function startTraeSignIn({ site = TRAE_CN_SITE, timeoutMs = 600_000
     server.listen(0, "127.0.0.1", resolve);
   });
   const callback = `http://127.0.0.1:${server.address().port}/authorize`;
-  const authorizationUrl = traeAuthorizationUrl({ callback, device, site });
+  const authorizationUrl = traeAuthorizationUrl({ callback, device, site, pkce });
   const timer = setTimeout(() => finish({ ok: false, error: "登录超时" }), timeoutMs);
   const close = () => {
     clearTimeout(timer);
@@ -888,8 +1108,22 @@ export function createTraeNativeExecutor({
           const reportedUsage = traeUsageCandidate(data, event);
           if (reportedUsage) rawUsage = { ...(rawUsage ?? {}), ...reportedUsage };
           if (event === "error") {
-            const message = data?.message ?? "Trae CN 返回了错误";
+            const code = Number(data?.code) || 0;
+            const rawMessage = data?.message ?? "Trae CN 返回了错误";
+            const isRateLimit = code === 4011 || /rate limit/iu.test(rawMessage);
+            const message = code === 4011
+              ? `Trae CN 请求受限（code=4011）：${rawMessage}（若持续报错，请在 Dockyard 刷新或重新授权 Trae CN）`
+              : rawMessage;
             const error = new Error(message);
+            if (isRateLimit) {
+              error.code = "RATE_LIMIT";
+              error.status = 429;
+            } else if (code === 4026 || /context length has exceeded/iu.test(rawMessage)) {
+              error.code = "CONTEXT_TOO_LONG";
+            } else if (code === 1001) {
+              error.code = "AUTH_EXPIRED";
+              error.status = 401;
+            }
             error.detail = data;
             throw error;
           }

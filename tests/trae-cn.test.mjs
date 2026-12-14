@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, verify as cryptoVerify } from "node:crypto";
 import test from "node:test";
 
 import {
@@ -10,12 +11,17 @@ import {
   createTraeCnModule,
   claimTraeDailyCredits,
   createTraeNativeExecutor,
+  exchangeTraeTokenByAuthCode,
+  exchangeTraeTokenByRefreshToken,
   newTraeDevice,
+  newTraeDeviceKeyPair,
+  newTraePkce,
   parseTraeCnCatalog,
   traeRequestError,
   mergeTraeCnRoster,
   readTraeCallback,
   readTraeCredits,
+  signTraeDeviceProof,
   traeAuthorizationUrl,
   traeChatBody,
   traeTools,
@@ -545,4 +551,167 @@ test("back-to-back tool calls never repeat the text block already closed", async
   assert.deepEqual(textBlocks, ["第一段", "第二段"]);
   assert.equal(events.filter((event) => event.type === "block-end" && event.block?.type === "tool-call").length, 3);
   assert.deepEqual(events.at(-1), { type: "finish", reason: { kind: "tool-calls" } });
+});
+
+test("PKCE challenge and ECDSA P-256 DeviceProof match Trae CN ExchangeToken spec", () => {
+  const pkce = newTraePkce();
+  assert.equal(createHash("sha256").update(pkce.codeVerifier).digest("base64url"), pkce.codeChallenge);
+  const url = new URL(traeAuthorizationUrl({
+    callback: "http://127.0.0.1:43210/authorize",
+    device: { deviceId: "1234567890123456", machineId: "mach-1" },
+    pkce,
+  }));
+  assert.equal(url.searchParams.get("code_challenge"), pkce.codeChallenge);
+  assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+
+  const keyPair = newTraeDeviceKeyPair();
+  const proof = signTraeDeviceProof({
+    method: "POST",
+    path: "/trae/api/v3/oauth/ExchangeToken",
+    clientId: "ono9krqynydwx5",
+    refreshToken: "rt-123",
+    privateKeyPEM: keyPair.privateKeyPEM,
+    timestamp: 1797240645,
+    nonce: "abcdef123456",
+  });
+  const payload = ["POST", "/trae/api/v3/oauth/ExchangeToken", "ono9krqynydwx5", "rt-123", "1797240645", "abcdef123456"].join("\n");
+  assert.equal(
+    cryptoVerify("sha256", Buffer.from(payload), keyPair.publicKeyPEM, Buffer.from(proof.Signature, "base64")),
+    true,
+  );
+});
+
+test("exchangeTraeTokenByAuthCode and exchangeTraeTokenByRefreshToken exchange credentials", async () => {
+  const keyPair = newTraeDeviceKeyPair();
+  const device = { deviceId: "1234567890123456", machineId: "mach-1" };
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    if (String(url).includes("ExchangeToken")) {
+      return new Response(JSON.stringify({
+        Result: {
+          Token: calls.length === 1 ? "jwt-initial" : "jwt-renewed",
+          RefreshToken: calls.length === 1 ? "rt-initial" : "rt-renewed",
+          TokenExpireAt: 1800000000,
+          RefreshExpireAt: 1810000000,
+          UserID: "u-99",
+        },
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ Result: { UserID: "u-99", ScreenName: "Tester", Email: "t@example.com" } }), { status: 200 });
+  };
+
+  const cred = await exchangeTraeTokenByAuthCode({
+    authCode: "ac-1",
+    codeVerifier: "cv-1",
+    device,
+    deviceKeyPair: keyPair,
+    fetchImpl,
+  });
+  assert.equal(cred.token, "jwt-initial");
+  assert.equal(cred.refreshToken, "rt-initial");
+  assert.equal(cred.name, "Tester");
+  assert.equal(calls[0].body.DeviceInfo.DevicePublicKey, keyPair.publicKeyPEM);
+
+  const renewed = await exchangeTraeTokenByRefreshToken({ credential: cred, fetchImpl });
+  assert.equal(renewed.token, "jwt-renewed");
+  assert.equal(renewed.refreshToken, "rt-renewed");
+  assert.ok(calls.at(-1).body.DeviceProof?.Signature);
+});
+
+test("TraeCnSubscriptionDriver.refreshAccount renews expiring JWT and persists to secretStore", async () => {
+  const keyPair = newTraeDeviceKeyPair();
+  const store = new Map();
+  const ref = "keychain://dockyard-dsh/trae-test";
+  store.set(ref, {
+    token: "jwt-old",
+    refreshToken: "rt-1",
+    expiresAt: Date.now() + 60_000, // within 24h renewal window
+    uid: "u-1",
+    device: { deviceId: "1234567890123456", machineId: "m-1" },
+    deviceKeyPair: keyPair,
+  });
+  const secretStore = {
+    async read(k) { return store.get(k) ?? null; },
+    async write(k, v) { store.set(k, v); },
+  };
+  const driver = createTraeCnDriver({
+    fetchImpl: async (url) => {
+      if (String(url).includes("ExchangeToken")) {
+        return new Response(JSON.stringify({
+          Result: { Token: "jwt-new", RefreshToken: "rt-2", TokenExpireAt: Math.floor(Date.now() / 1000) + 14 * 86400 },
+        }), { status: 200 });
+      }
+      if (String(url).includes("checkin_credits/status")) {
+        return new Response(JSON.stringify({ enable: false }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ usage_summary: { consumed_amount: 10, total_amount: 3550 } }), { status: 200 });
+    },
+  });
+
+  const refreshed = await driver.refreshAccount({ auth: { credentialRef: ref } }, { secretStore });
+  assert.equal(refreshed.health.status, "healthy");
+  assert.equal(refreshed.refresh.refreshable, true);
+  assert.equal(store.get(ref).token, "jwt-new");
+  assert.equal(store.get(ref).refreshToken, "rt-2");
+});
+
+test("TraeCnSubscriptionDriver.invoke retries once after AUTH_EXPIRED and SSE 4011 sets RATE_LIMIT", async () => {
+  const keyPair = newTraeDeviceKeyPair();
+  const store = new Map();
+  const ref = "keychain://dockyard-dsh/trae-invoke-test";
+  store.set(ref, {
+    token: "jwt-stale",
+    refreshToken: "rt-1",
+    expiresAt: Date.now() + 10 * 86400_000,
+    uid: "u-1",
+    device: { deviceId: "1234567890123456", machineId: "m-1" },
+    deviceKeyPair: keyPair,
+  });
+  const secretStore = {
+    async read(k) { return store.get(k) ?? null; },
+    async write(k, v) { store.set(k, v); },
+  };
+
+  let seenTokens = [];
+  const driver = createTraeCnDriver({
+    fetchImpl: async (url) => {
+      if (String(url).includes("ExchangeToken")) {
+        return new Response(JSON.stringify({
+          Result: { Token: "jwt-fresh", RefreshToken: "rt-2", TokenExpireAt: Math.floor(Date.now() / 1000) + 14 * 86400 },
+        }), { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    },
+    requestExecutor: async ({ credential }) => {
+      seenTokens.push(credential.token);
+      if (credential.token === "jwt-stale") {
+        const err = new Error("expired");
+        err.code = "AUTH_EXPIRED";
+        throw err;
+      }
+      return "ok-stream";
+    },
+  });
+
+  const res = await driver.invoke(
+    { model: "deepseek-v4.1-flash", messages: [{ role: "user", content: "hi" }] },
+    { auth: { credentialRef: ref } },
+    { secretStore },
+  );
+  assert.equal(res, "ok-stream");
+  assert.deepEqual(seenTokens, ["jwt-stale", "jwt-fresh"]);
+
+  const exec4011 = createTraeNativeExecutor({
+    fetchImpl: async () => new Response(sseBody([
+      'event:error\ndata:{"code":4011,"message":"We\'re sorry, your requests have exceeded the rate limit."}\n\n',
+    ]), { status: 200, headers: { "content-type": "text/event-stream" } }),
+  });
+  await assert.rejects(
+    async () => collectEvents(await exec4011({
+      request: { model: "deepseek-v4.1-flash", messages: [{ role: "user", content: "hi" }] },
+      credential: { token: "tok", uid: "1", device: { deviceId: "1", machineId: "m" } },
+    })),
+    (err) => err.code === "RATE_LIMIT" && err.status === 429 && err.message.includes("code=4011"),
+  );
 });

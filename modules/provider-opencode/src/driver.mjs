@@ -364,7 +364,37 @@ export function parseOpencodeCatalog(data, { registry = [], installedIds = null 
     });
   }
 
-  return { models: withVerifiedVariants(result.length > 0 ? result : [...BUILTIN_OPENCODE_FREE_MODELS]) };
+  const cliOpencodeIds = Array.isArray(installedIds)
+    ? installedIds.filter((id) => typeof id === "string" && id && !id.includes("/"))
+    : [];
+  const hasCliFilter = cliOpencodeIds.length > 0;
+  const cliSet = hasCliFilter ? new Set(cliOpencodeIds) : null;
+
+  let filtered = hasCliFilter
+    ? result.filter((model) => !model.free || cliSet.has(model.id))
+    : result;
+
+  if (hasCliFilter) {
+    const presentIds = new Set(filtered.map((m) => m.id));
+    for (const id of cliOpencodeIds) {
+      if (presentIds.has(id)) continue;
+      presentIds.add(id);
+      const builtin = builtinMap.get(id);
+      if (builtin) {
+        filtered.push(builtin);
+      } else {
+        filtered.push({
+          id,
+          name: stripVendorPrefix(id).replace(/^openrouter\//, ""),
+          contextWindow: 131072,
+          maxTokens: 8192,
+          ...(isOpencodeFreeModelId(id) ? { free: true } : {}),
+        });
+      }
+    }
+  }
+
+  return { models: withVerifiedVariants(filtered.length > 0 ? filtered : [...BUILTIN_OPENCODE_FREE_MODELS]) };
 }
 
 /**
@@ -507,6 +537,11 @@ export class OpencodeDriver {
         limit: 100,
         unit: "requests",
       }),
+      resources: {
+        quotaSource: "opencode_free_tier",
+        quotaAvailable: false,
+        quotaDiagnostic: "OpenCode 免费轮换池不提供剩余额度百分比；本机已检测到 opencode-cli 时会直接通过客户端免费池调用",
+      },
       health: {
         status: "healthy",
       },
@@ -525,6 +560,12 @@ export class OpencodeDriver {
         unit: "requests",
         updatedAt: new Date().toISOString(),
       }),
+      resources: {
+        ...(account?.resources ?? {}),
+        quotaSource: "opencode_free_tier",
+        quotaAvailable: false,
+        quotaDiagnostic: "OpenCode 免费轮换池不提供剩余额度百分比；本机已检测到 opencode-cli 时会直接通过客户端免费池调用",
+      },
       health: {
         status: "healthy",
         lastCheckedAt: new Date().toISOString(),

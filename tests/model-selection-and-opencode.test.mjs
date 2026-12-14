@@ -674,3 +674,25 @@ test("tiers come from the Zen capabilities block, like the OpenCode app shows", 
   assert.equal(tiers("no-reasoning-free"), undefined);
   assert.deepEqual(tiers("toggle-only-free"), ["none"], "a toggle without a list can still be switched off");
 });
+
+test("parseOpencodeCatalog reconciles Zen payload against installed CLI models", async () => {
+  const { parseOpencodeCatalog } = await import("../modules/provider-opencode/src/driver.mjs");
+  const { models } = parseOpencodeCatalog(
+    {
+      data: [
+        { id: "big-pickle", cost: { text: { input: { price: 0 } } } },
+        { id: "jev-1.13-free", cost: { text: { input: { price: 0 } } } },
+        { id: "paid-zen", cost: { text: { input: { price: 5 } } } },
+      ],
+    },
+    {
+      installedIds: ["big-pickle", "tidepool-alpha-free", "openrouter/anthropic/claude-opus-4.6"],
+    },
+  );
+  const ids = models.map((m) => m.id);
+  assert.ok(ids.includes("big-pickle"));
+  assert.ok(ids.includes("tidepool-alpha-free"), "CLI-only free model must be appended");
+  assert.ok(!ids.includes("jev-1.13-free"), "Zen free model missing from CLI must be dropped");
+  assert.ok(ids.includes("paid-zen"), "paid Zen models stay untouched before freeTierCatalog");
+  assert.ok(!ids.includes("openrouter/anthropic/claude-opus-4.6"), "slash-prefixed openrouter ids must be ignored");
+});

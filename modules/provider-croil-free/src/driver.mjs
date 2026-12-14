@@ -134,30 +134,43 @@ export function createCroliFreeCatalogLoader({
       if (Array.isArray(accounts) && accounts[0]?.auth?.apiKey) token = token ?? accounts[0].auth.apiKey;
     }
 
-    if (token && base) {
+    const fetchModels = async (targetBase, targetToken) => {
+      if (!targetBase || !targetToken) return null;
       try {
-        const response = await fetchImpl(`${String(base).replace(/\/+$/u, "")}/v1/models`, {
+        const response = await fetchImpl(`${String(targetBase).replace(/\/+$/u, "")}/v1/models`, {
           headers: {
             Accept: "application/json",
-            "x-api-key": token,
-            authorization: `Bearer ${token}`,
+            "x-api-key": targetToken,
+            authorization: `Bearer ${targetToken}`,
             "anthropic-version": "2023-06-01",
             "user-agent": userAgent,
           },
           signal: AbortSignal.timeout(20_000),
         });
-        if (response.ok) {
-          const body = await response.json().catch(() => null);
-          const models = parseCroliFreeCatalog(body);
-          if (models.length > 0) {
-            cached = { models, source: "croli_free_live_catalog" };
-            cachedAt = now;
-            return cached;
-          }
-        }
+        if (!response.ok) return null;
+        const body = await response.json().catch(() => null);
+        const models = parseCroliFreeCatalog(body);
+        return models.length > 0 ? models : null;
       } catch {
-        // Fall back to the built-in roster rather than reporting none.
+        // Fall back to discovery or the built-in roster rather than reporting none.
+        return null;
       }
+    };
+
+    let models = await fetchModels(base, token);
+    if (!models) {
+      const discovered = await (proxyResolver ?? discoverCroliProxy)().catch(() => null);
+      if (discovered?.baseUrl) {
+        const liveToken = discovered.token ?? token;
+        if (discovered.baseUrl !== base || liveToken !== token) {
+          models = await fetchModels(discovered.baseUrl, liveToken);
+        }
+      }
+    }
+    if (models) {
+      cached = { models, source: "croli_free_live_catalog" };
+      cachedAt = now;
+      return cached;
     }
 
     cached = {
@@ -286,8 +299,27 @@ export class CroliFreeDriver {
       } catch {}
     }
     // The proxy coordinates rotate with each Croli launch; rediscover them
-    // here so a stale base never parks the account for good.
+    // here so a stale base never parks the account for good, and persist the
+    // rotated coordinates for auto-discovered local accounts so requests
+    // don't hit the dead port first.
     const discovered = await this.proxyResolver().catch(() => null);
+    if (
+      discovered?.baseUrl
+      && discovered?.token
+      && context.secretStore
+      && account?.auth?.credentialRef
+      && credential?.source !== "manual_proxy_token"
+      && (credential?.baseUrl !== discovered.baseUrl || credential?.apiKey !== discovered.token)
+    ) {
+      await context.secretStore.write(account.auth.credentialRef, {
+        ...(credential ?? {}),
+        type: "croli_free_proxy",
+        providerId: PROVIDER_ID,
+        apiKey: discovered.token,
+        baseUrl: discovered.baseUrl,
+        displayName: credential?.displayName || account?.displayName || "Croli Free",
+      }).catch(() => {});
+    }
     const baseUrl = discovered?.baseUrl ?? credential?.baseUrl ?? null;
     const token = discovered?.token ?? credential?.apiKey ?? null;
     const usage = await fetchCroliFreeUsage({ fetchImpl: this.fetchImpl, baseUrl, token });
