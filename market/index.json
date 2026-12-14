@@ -99,6 +99,18 @@
       },
       "versions": [
         {
+          "version": "0.1.48",
+          "publishTimestamp": 1797251394,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/AITabby/dockyard-dsh",
+            "commit": "a648a99ed001dda283e5bca5dcfdd66cbcf86ed1"
+          },
+          "engines": {
+            "dsh": ">=0.1.0"
+          }
+        },
+        {
           "version": "0.1.47",
           "publishTimestamp": 1797073710,
           "source": {
