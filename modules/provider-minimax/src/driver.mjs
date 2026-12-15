@@ -20,6 +20,12 @@ import {
   DEFAULT_MINIMAX_QUOTA_ENDPOINT,
   createMinimaxNativeExecutor,
 } from "./native-transport.mjs";
+import {
+  claimMinimaxCodeDailyCheckin,
+  loadMinimaxCodeSessions,
+  persistMinimaxCodeSession,
+  refreshMinimaxCodeSession,
+} from "./minimax-code-auth.mjs";
 
 const PROVIDER_ID = "minimax";
 const TOKEN_PLAN_DOCS_URL = "https://platform.minimaxi.com/docs/token-plan/faq";
@@ -370,6 +376,7 @@ export class MinimaxDriver {
     modelsUrl = env?.DOCKYARD_MINIMAX_MODELS_ENDPOINT || DEFAULT_MINIMAX_MODELS_ENDPOINT,
     quotaUrl = env?.DOCKYARD_MINIMAX_QUOTA_ENDPOINT || DEFAULT_MINIMAX_QUOTA_ENDPOINT,
     quotaTimeoutMs = 20_000,
+    minimaxCodeSessionsLoader = null,
   } = {}) {
     this.fetchImpl = fetchImpl;
     this.env = env;
@@ -382,6 +389,8 @@ export class MinimaxDriver {
       env,
     });
     this.requestExecutor = requestExecutor ?? createMinimaxNativeExecutor({ fetchImpl, env, endpoint });
+    this.minimaxCodeSessionsLoader = minimaxCodeSessionsLoader
+      ?? (() => loadMinimaxCodeSessions({ homeDir, env }));
   }
 
   async #secretFor(account, context = {}) {
@@ -459,11 +468,69 @@ export class MinimaxDriver {
   async refreshAccount(account, context = {}) {
     const secret = await this.#secretFor(account, context);
     const now = context.now instanceof Date ? context.now : new Date();
+    // MiniMax Code's daily check-in (a week of daily credits, more on days 4
+    // and 7) belongs to the desktop app's own OAuth login, not to the Token
+    // Plan API key this provider uses. Read that local login and claim while
+    // today is still unclaimed — best-effort, it must never break a refresh.
+    let checkin = null;
+    if (this.minimaxCodeSessionsLoader) {
+      try {
+        const sessions = this.minimaxCodeSessionsLoader() ?? [];
+        let session = sessions.find((item) => item?.region === "cn") ?? sessions[0] ?? null;
+        if (session) {
+          // The access token is short-lived (about 4 h); without a refresh the
+          // check-in would stop working the next day. Refresh ahead of expiry
+          // with the same rotating refresh token the desktop app stores.
+          if (session.expiresAtMs && session.expiresAtMs <= now.getTime() + 5 * 60 * 1000) {
+            try {
+              const refreshed = await refreshMinimaxCodeSession({
+                session,
+                fetchImpl: this.fetchImpl,
+                timeoutMs: Math.min(this.quotaTimeoutMs, 20_000),
+                now,
+                env: this.env,
+              });
+              persistMinimaxCodeSession(session, refreshed);
+              session = { ...session, ...refreshed };
+            } catch (error) {
+              if (error?.authExpired) {
+                checkin = {
+                  active: false,
+                  checkedIn: false,
+                  claimed: false,
+                  error: redactError(error),
+                };
+                session = null;
+              }
+              // Any other refresh failure: still try the check-in with the
+              // existing token if it hasn't expired yet.
+            }
+          }
+        }
+        if (session) {
+          const status = await claimMinimaxCodeDailyCheckin({
+            session,
+            fetchImpl: this.fetchImpl,
+            timeoutMs: Math.min(this.quotaTimeoutMs, 15_000),
+            now,
+          });
+          checkin = { ...status, updatedAt: now.toISOString() };
+        }
+      } catch (error) {
+        checkin = {
+          active: false,
+          checkedIn: false,
+          claimed: false,
+          error: redactError(error),
+        };
+      }
+    }
     return {
       health: {
         status: secret?.apiKey ? "healthy" : "expired",
         lastCheckedAt: now.toISOString(),
       },
+      ...(checkin ? { resources: { checkin } } : {}),
     };
   }
 

@@ -1018,7 +1018,7 @@ var init_dockyard_remote_host = __esm({
 });
 
 // packages/dsh-plugin/src/index.mjs
-import { existsSync as existsSync10, readFileSync as readFileSync9 } from "node:fs";
+import { existsSync as existsSync11, readFileSync as readFileSync10 } from "node:fs";
 import { join as join19 } from "node:path";
 
 // packages/core/src/errors.mjs
@@ -1457,9 +1457,9 @@ function defineProviderModule({
 
 // packages/providers/src/provider-utils.mjs
 import { readFile } from "node:fs/promises";
-async function readJsonFile(path4) {
+async function readJsonFile(path5) {
   try {
-    return JSON.parse(await readFile(path4, "utf8"));
+    return JSON.parse(await readFile(path5, "utf8"));
   } catch (error) {
     if (error?.code === "ENOENT") return null;
     throw error;
@@ -1690,7 +1690,7 @@ function redactError(error) {
 }
 function recursiveQuotaWindows(value, { source, now = /* @__PURE__ */ new Date(), prefix = "quota" } = {}) {
   const windows = [];
-  function visit(node, path4, label) {
+  function visit(node, path5, label) {
     if (!node || typeof node !== "object" || Array.isArray(node)) return;
     const usedPercent = finiteNumber(node.used_percent ?? node.usedPercent);
     const remainingFraction = finiteNumber(node.remaining_fraction ?? node.remainingFraction);
@@ -1712,8 +1712,8 @@ function recursiveQuotaWindows(value, { source, now = /* @__PURE__ */ new Date()
         unit = unit ?? "percent";
       }
       windows.push({
-        id: path4 || prefix,
-        name: label || path4 || prefix,
+        id: path5 || prefix,
+        name: label || path5 || prefix,
         remaining,
         limit,
         unit,
@@ -1723,7 +1723,7 @@ function recursiveQuotaWindows(value, { source, now = /* @__PURE__ */ new Date()
     }
     for (const [key, child] of Object.entries(node)) {
       if (child && typeof child === "object" && !Array.isArray(child)) {
-        visit(child, path4 ? `${path4}.${key}` : key, key);
+        visit(child, path5 ? `${path5}.${key}` : key, key);
       }
     }
   }
@@ -6569,9 +6569,9 @@ function oauthRecordFromObject(value, depth = 0) {
   }
   return null;
 }
-function readOfficialTokenFile(path4) {
+function readOfficialTokenFile(path5) {
   try {
-    const parsed = JSON.parse(readFileSync2(path4, "utf8"));
+    const parsed = JSON.parse(readFileSync2(path5, "utf8"));
     const record = oauthRecordFromObject(parsed);
     return record ? {
       ...record,
@@ -11577,9 +11577,9 @@ var DEFAULT_ENDPOINT3 = "https://api.anthropic.com/v1/messages";
 function firstString4(...values) {
   return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
 }
-async function readJson(path4) {
+async function readJson(path5) {
   try {
-    return JSON.parse(await readFile6(path4, "utf8"));
+    return JSON.parse(await readFile6(path5, "utf8"));
   } catch {
     return null;
   }
@@ -11607,11 +11607,11 @@ function claudeOAuthCredentialFromJson(value) {
   };
 }
 async function readClaudeOAuthCredential({ home = homedir7() } = {}) {
-  for (const path4 of [
+  for (const path5 of [
     join10(home, ".claude", ".credentials.json"),
     join10(home, ".opencodex", "claude_desktop_auth.json")
   ]) {
-    const credential = claudeOAuthCredentialFromJson(await readJson(path4));
+    const credential = claudeOAuthCredentialFromJson(await readJson(path5));
     if (credential) return credential;
   }
   return null;
@@ -11629,11 +11629,11 @@ async function resolveClaudeAccessToken({
   if (apiKey) return { token: apiKey, kind: "apiKey" };
   const envToken = firstString4(env.CLAUDE_CODE_OAUTH_TOKEN, env.ANTHROPIC_AUTH_TOKEN);
   if (envToken) return { token: envToken, kind: "oauth" };
-  for (const path4 of [
+  for (const path5 of [
     join10(home, ".claude", ".credentials.json"),
     join10(home, ".opencodex", "claude_desktop_auth.json")
   ]) {
-    const found = oauthTokenFromJson(await readJson(path4));
+    const found = oauthTokenFromJson(await readJson(path5));
     if (found) return found;
   }
   return null;
@@ -12871,8 +12871,8 @@ function cursorFrameMetadata(message, flags = null) {
   const visit = (value, prefix = [], depth = 0) => {
     if (depth > 4 || fieldPaths.length >= 64) return;
     for (const field of decodeProtoFields(value).slice(0, 32)) {
-      const path4 = [...prefix, field.field].join(".");
-      fieldPaths.push({ path: path4, wireType: field.wireType, byteLength: field.value instanceof Uint8Array ? field.value.byteLength : null });
+      const path5 = [...prefix, field.field].join(".");
+      fieldPaths.push({ path: path5, wireType: field.wireType, byteLength: field.value instanceof Uint8Array ? field.value.byteLength : null });
       if (field.wireType === 2) visit(field.value, [...prefix, field.field], depth + 1);
       if (fieldPaths.length >= 64) return;
     }
@@ -14673,10 +14673,10 @@ async function ensureOpencodeServer(cliPath) {
   });
   return serverStarting;
 }
-async function opencodeServerRequest(server, method, path4, body, { signal, fetchImpl = fetch } = {}) {
+async function opencodeServerRequest(server, method, path5, body, { signal, fetchImpl = fetch } = {}) {
   let response;
   try {
-    response = await fetchImpl(`${server.url}${path4}`, {
+    response = await fetchImpl(`${server.url}${path5}`, {
       method,
       headers: {
         Authorization: opencodeServerAuth(server.password),
@@ -14693,7 +14693,7 @@ async function opencodeServerRequest(server, method, path4, body, { signal, fetc
     const details = await response.text().catch(() => "");
     throw nativeProviderError(
       PROVIDER_ID10,
-      `OpenCode \u672C\u5730\u670D\u52A1\u8BF7\u6C42\u5931\u8D25 (${method} ${path4}): ${response.status}${details ? ` ${details.slice(0, 500)}` : ""}`
+      `OpenCode \u672C\u5730\u670D\u52A1\u8BF7\u6C42\u5931\u8D25 (${method} ${path5}): ${response.status}${details ? ` ${details.slice(0, 500)}` : ""}`
     );
   }
   if (response.status === 204) return null;
@@ -19897,7 +19897,7 @@ function newTraeDeviceKeyPair() {
 }
 function signTraeDeviceProof({
   method = "POST",
-  path: path4 = "/trae/api/v3/oauth/ExchangeToken",
+  path: path5 = "/trae/api/v3/oauth/ExchangeToken",
   clientId,
   refreshToken,
   privateKeyPEM,
@@ -19906,7 +19906,7 @@ function signTraeDeviceProof({
 } = {}) {
   const ts = timestamp ?? Math.floor(Date.now() / 1e3);
   const n = nonce ?? randomBytes6(16).toString("hex");
-  const payload = [method, path4, String(clientId ?? ""), String(refreshToken ?? ""), String(ts), n].join("\n");
+  const payload = [method, path5, String(clientId ?? ""), String(refreshToken ?? ""), String(ts), n].join("\n");
   const signature = sign("sha256", Buffer.from(payload), privateKeyPEM).toString("base64");
   return { Signature: signature, Timestamp: ts, Nonce: n };
 }
@@ -20666,8 +20666,8 @@ function parseTraeFeatures(value) {
   }
 }
 async function claimTraeDailyCredits({ credential, site = TRAE_CN_SITE, fetchImpl = fetch, timeoutMs = 15e3 } = {}) {
-  const call = async (path4) => {
-    const response = await fetchImpl(`${site.authHost}${path4}`, {
+  const call = async (path5) => {
+    const response = await fetchImpl(`${site.authHost}${path5}`, {
       method: "POST",
       headers: traeHeaders(credential, { site, extra: { Accept: "application/json" } }),
       body: JSON.stringify({}),
@@ -21828,10 +21828,10 @@ function createAgentRouterModule({ driver = {} } = {}) {
 }
 
 // modules/provider-minimax/src/driver.mjs
-import os3 from "node:os";
-import path2 from "node:path";
-import { createHash as createHash14 } from "node:crypto";
-import { existsSync as existsSync8, readFileSync as readFileSync7 } from "node:fs";
+import os4 from "node:os";
+import path3 from "node:path";
+import { createHash as createHash15 } from "node:crypto";
+import { existsSync as existsSync9, readFileSync as readFileSync8 } from "node:fs";
 
 // modules/provider-minimax/src/native-transport.mjs
 var PROVIDER_ID21 = "minimax";
@@ -22127,6 +22127,287 @@ var minimaxNativeTransportConstants = Object.freeze({
   quotaEndpoint: DEFAULT_MINIMAX_QUOTA_ENDPOINT
 });
 
+// modules/provider-minimax/src/minimax-code-auth.mjs
+import { createHash as createHash14 } from "node:crypto";
+import { existsSync as existsSync8, readFileSync as readFileSync7, readdirSync as readdirSync3, writeFileSync as writeFileSync4 } from "node:fs";
+import os3 from "node:os";
+import path2 from "node:path";
+var MINIMAX_CODE_SIGNIN_BASE = "https://agent.minimax.cn/minimax-cloud/api/v1/signin";
+var MINIMAX_CODE_SIGN_SECRET = "I*7Cf%WZ#S&%1RlZJ&C2";
+var MINIMAX_CODE_OAUTH_CLIENT_ID = "mcode-public";
+var MINIMAX_CODE_OAUTH_SCOPE = "agent.default";
+var MINIMAX_CODE_OAUTH_AUDIENCE = "agent-backend";
+var MINIMAX_CODE_TOKEN_ENDPOINTS = Object.freeze({
+  cn: "https://account.minimax.cn/oauth2/token",
+  en: "https://account.minimax.io/oauth2/token"
+});
+function authRootFor({ homeDir, env }) {
+  const override = typeof env?.MINIMAX_CODE_AUTH_DIR === "string" ? env.MINIMAX_CODE_AUTH_DIR.trim() : "";
+  if (override) return override;
+  return path2.join(homeDir, ".minimax", "auth");
+}
+function sessionFromAuthFile(authFile, stateFile, region, buildEnv) {
+  let payload;
+  try {
+    payload = JSON.parse(readFileSync7(authFile, "utf8"));
+  } catch {
+    return null;
+  }
+  const records = payload?.records && typeof payload.records === "object" ? payload.records : {};
+  for (const [recordKey, credential] of Object.entries(records)) {
+    if (!credential || typeof credential !== "object") continue;
+    if (typeof credential.accessToken !== "string" || credential.accessToken.length === 0) continue;
+    let state = null;
+    try {
+      state = JSON.parse(readFileSync7(stateFile, "utf8"));
+    } catch {
+    }
+    if (state?.status && state.status !== "authenticated") continue;
+    return {
+      accessToken: credential.accessToken,
+      refreshToken: typeof credential.refreshToken === "string" ? credential.refreshToken : null,
+      tokenType: typeof credential.tokenType === "string" ? credential.tokenType : "Bearer",
+      expiresAtMs: Number.isFinite(credential.expiresAtMs) ? credential.expiresAtMs : null,
+      generation: credential.generation ?? state?.generation ?? null,
+      loginEpoch: credential.loginEpoch ?? null,
+      region,
+      buildEnv,
+      clientId: typeof credential.clientId === "string" ? credential.clientId : MINIMAX_CODE_OAUTH_CLIENT_ID,
+      recordKey,
+      accountKey: typeof recordKey === "string" && recordKey.includes("\0") ? recordKey.slice(recordKey.indexOf("\0") + 1) : null,
+      authFile,
+      stateFile,
+      source: `minimax_code_auth:${region}`
+    };
+  }
+  return null;
+}
+function loadMinimaxCodeSessions({ homeDir = os3.homedir(), env = process.env } = {}) {
+  const authRoot = authRootFor({ homeDir, env });
+  const sessions = [];
+  const seen = /* @__PURE__ */ new Set();
+  const visit = (authFile, stateFile, region, buildEnv) => {
+    if (seen.has(authFile)) return;
+    seen.add(authFile);
+    if (!existsSync8(authFile)) return;
+    const session = sessionFromAuthFile(authFile, stateFile, region, buildEnv);
+    if (session) sessions.push(session);
+  };
+  const explicitFile = typeof env?.MINIMAX_CODE_AUTH_FILE === "string" ? env.MINIMAX_CODE_AUTH_FILE.trim() : "";
+  if (explicitFile) {
+    visit(explicitFile, explicitFile.replace(/auth\.json$/u, "auth-state.json"), "cn", "prod");
+    return sessions;
+  }
+  let buildEnvs = [];
+  try {
+    buildEnvs = readdirSync3(authRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  } catch {
+    return sessions;
+  }
+  for (const buildEnv of buildEnvs) {
+    let regions = [];
+    try {
+      regions = readdirSync3(path2.join(authRoot, buildEnv), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    } catch {
+      continue;
+    }
+    for (const region of regions) {
+      let clients = [];
+      try {
+        clients = readdirSync3(path2.join(authRoot, buildEnv, region), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+      } catch {
+        continue;
+      }
+      for (const clientId of clients) {
+        if (clientId !== MINIMAX_CODE_OAUTH_CLIENT_ID) continue;
+        const dir = path2.join(authRoot, buildEnv, region, clientId);
+        visit(path2.join(dir, "auth.json"), path2.join(dir, "auth-state.json"), region, buildEnv);
+      }
+    }
+  }
+  return sessions;
+}
+function tokenEndpointFor(session, env) {
+  const override = typeof env?.DOCKYARD_MINIMAX_CODE_TOKEN_ENDPOINT === "string" ? env.DOCKYARD_MINIMAX_CODE_TOKEN_ENDPOINT.trim() : "";
+  if (override) return override;
+  return MINIMAX_CODE_TOKEN_ENDPOINTS[session?.region] ?? null;
+}
+async function refreshMinimaxCodeSession({
+  session,
+  fetchImpl = fetch,
+  timeoutMs = 2e4,
+  now = /* @__PURE__ */ new Date(),
+  env = process.env
+} = {}) {
+  if (!session?.refreshToken) throw new Error("MiniMax Code \u767B\u5F55\u6001\u7F3A\u5C11 refreshToken\uFF0C\u8BF7\u6253\u5F00 MiniMax Code \u91CD\u65B0\u767B\u5F55");
+  const endpoint2 = tokenEndpointFor(session, env);
+  if (!endpoint2) throw new Error("\u6CA1\u6709\u53EF\u7528\u7684 MiniMax Code OAuth \u5237\u65B0\u7AEF\u70B9");
+  assertSecureEndpointUrl(endpoint2, "MiniMax Code OAuth endpoint");
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: session.refreshToken,
+    client_id: session.clientId || MINIMAX_CODE_OAUTH_CLIENT_ID,
+    scope: MINIMAX_CODE_OAUTH_SCOPE,
+    audience: MINIMAX_CODE_OAUTH_AUDIENCE
+  });
+  const response = await fetchImpl(endpoint2, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: body.toString(),
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  const text3 = await response.text();
+  let payload = null;
+  try {
+    payload = JSON.parse(text3);
+  } catch {
+  }
+  if (!response.ok) {
+    const code = payload?.error ?? `HTTP ${response.status}`;
+    const error = new Error(`\u5237\u65B0 MiniMax Code \u767B\u5F55\u6001\u5931\u8D25\uFF1A${payload?.error_description ?? code}`);
+    error.status = response.status;
+    error.code = code;
+    if (code === "invalid_grant") error.authExpired = true;
+    throw error;
+  }
+  const accessToken = typeof payload?.access_token === "string" ? payload.access_token : "";
+  const tokenType = typeof payload?.token_type === "string" ? payload.token_type : "Bearer";
+  const expiresIn = Number(payload?.expires_in);
+  if (!accessToken || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+    throw new Error("MiniMax Code OAuth \u5237\u65B0\u8FD4\u56DE\u65E0\u6548\u7ED3\u679C");
+  }
+  const nowMs = (now instanceof Date ? now : new Date(now)).getTime();
+  const updated = {
+    ...session,
+    accessToken,
+    refreshToken: typeof payload?.refresh_token === "string" && payload.refresh_token.length > 0 ? payload.refresh_token : session.refreshToken,
+    tokenType,
+    expiresAtMs: nowMs + expiresIn * 1e3,
+    generation: Number.isFinite(Number(session.generation)) ? Number(session.generation) + 1 : null
+  };
+  return updated;
+}
+function persistMinimaxCodeSession(session, updated) {
+  if (!session?.authFile || !session?.recordKey) return false;
+  let payload;
+  try {
+    payload = JSON.parse(readFileSync7(session.authFile, "utf8"));
+  } catch {
+    return false;
+  }
+  const credential = payload?.records?.[session.recordKey];
+  if (!credential || credential.generation !== session.generation) return false;
+  const nextGeneration = Number.isFinite(Number(credential.generation)) ? Number(credential.generation) + 1 : updated.generation ?? 1;
+  payload.records[session.recordKey] = {
+    ...credential,
+    accessToken: updated.accessToken,
+    refreshToken: updated.refreshToken,
+    tokenType: updated.tokenType || credential.tokenType || "Bearer",
+    expiresAtMs: updated.expiresAtMs,
+    generation: nextGeneration
+  };
+  writeFileSync4(session.authFile, `${JSON.stringify(payload, null, 2)}
+`, { mode: 384 });
+  if (session.stateFile && existsSync8(session.stateFile)) {
+    try {
+      const state = JSON.parse(readFileSync7(session.stateFile, "utf8"));
+      if (state && state.status === "authenticated") {
+        state.generation = nextGeneration;
+        state.expiresAtMs = updated.expiresAtMs;
+        writeFileSync4(session.stateFile, `${JSON.stringify(state, null, 2)}
+`, { mode: 384 });
+      }
+    } catch {
+    }
+  }
+  return true;
+}
+function minimaxCodeSigninHeaders(session, { nowSeconds = Math.floor(Date.now() / 1e3), body = "" } = {}) {
+  const timestamp = String(nowSeconds);
+  const signature = createHash14("md5").update(`${timestamp}${MINIMAX_CODE_SIGN_SECRET}${body}`).digest("hex");
+  return {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${session.accessToken}`,
+    "x-timestamp": timestamp,
+    "x-signature": signature
+  };
+}
+async function claimMinimaxCodeDailyCheckin({
+  session,
+  fetchImpl = fetch,
+  timeoutMs = 15e3,
+  now = /* @__PURE__ */ new Date(),
+  signinBase = process.env.DOCKYARD_MINIMAX_CODE_SIGNIN_BASE || MINIMAX_CODE_SIGNIN_BASE
+} = {}) {
+  if (!session?.accessToken) throw new Error("MiniMax Code \u767B\u5F55\u6001\u7F3A\u5C11 accessToken");
+  assertSecureEndpointUrl(signinBase, "MiniMax Code signin endpoint");
+  const monthNow = now instanceof Date ? now : new Date(now);
+  if (session.expiresAtMs && session.expiresAtMs <= monthNow.getTime() + 3e4) {
+    const expired = new Error("MiniMax Code \u767B\u5F55\u6001\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u6253\u5F00 MiniMax Code \u91CD\u65B0\u767B\u5F55");
+    expired.authExpired = true;
+    throw expired;
+  }
+  const base = String(signinBase).replace(/\/+$/u, "");
+  const call = async (method, pathName, bodyText) => {
+    const headers = minimaxCodeSigninHeaders(session, {
+      nowSeconds: Math.floor(monthNow.getTime() / 1e3),
+      body: bodyText
+    });
+    const { body } = await fetchJson(
+      `${base}${pathName}?timezone_id=Asia%2FShanghai`,
+      { method, headers, ...bodyText ? { body: bodyText } : {} },
+      { timeoutMs, fetchImpl }
+    );
+    const statusCode = Number(body?.base_resp?.status_code ?? 0);
+    if (Number.isFinite(statusCode) && statusCode !== 0) {
+      const error = new Error(`MiniMax Code \u7B7E\u5230\u63A5\u53E3\u8FD4\u56DE\u9519\u8BEF\uFF1A${body?.base_resp?.status_msg ?? statusCode}`);
+      error.code = statusCode;
+      throw error;
+    }
+    return body?.data ?? null;
+  };
+  const statusData = await call("GET", "/status", "");
+  const days = Array.isArray(statusData?.days) ? statusData.days : [];
+  const today = days.find((day) => day?.is_today === true) ?? null;
+  if (!today) {
+    return { active: false, checkedIn: false, claimed: false, error: "MiniMax Code \u672A\u8FD4\u56DE\u4ECA\u65E5\u7B7E\u5230\u72B6\u6001" };
+  }
+  const todayStatus = Number(today.status);
+  const dayNo = Number(today.day_no) || 0;
+  const points = Number(today.points) || 0;
+  if (todayStatus === 3) {
+    return { active: true, checkedIn: true, claimed: false, streakDays: dayNo, dailyCredit: points, todayCredit: points };
+  }
+  if (todayStatus === 4) {
+    return { active: false, checkedIn: false, claimed: false, streakDays: dayNo, dailyCredit: points, todayCredit: 0 };
+  }
+  if (todayStatus !== 2) {
+    return { active: true, checkedIn: false, claimed: false, streakDays: dayNo, dailyCredit: points, todayCredit: 0 };
+  }
+  const claimData = await call("POST", "/claim", "{}");
+  const claimResult = Number(claimData?.claim_result);
+  if (claimResult === 1 || claimResult === 2) {
+    return {
+      active: true,
+      checkedIn: true,
+      claimed: claimResult === 1,
+      streakDays: Number(claimData?.day_no) || dayNo,
+      dailyCredit: points,
+      todayCredit: Number(claimData?.points) || points
+    };
+  }
+  return {
+    active: true,
+    checkedIn: false,
+    claimed: false,
+    streakDays: dayNo,
+    dailyCredit: points,
+    todayCredit: 0,
+    error: `MiniMax Code \u7B7E\u5230\u8FD4\u56DE claim_result ${Number.isFinite(claimResult) ? claimResult : "unknown"}`
+  };
+}
+
 // modules/provider-minimax/src/driver.mjs
 var PROVIDER_ID22 = "minimax";
 var TOKEN_PLAN_DOCS_URL = "https://platform.minimaxi.com/docs/token-plan/faq";
@@ -22185,7 +22466,7 @@ function reasoningFamilyFor(id) {
   return /^(?:MiniMax-M[34](?:[.-]|$)|DeepSeek-)/i.test(String(id ?? "")) ? MINIMAX_REASONING : null;
 }
 function fingerprintApiKey4(apiKey) {
-  return createHash14("sha256").update(String(apiKey)).digest("hex").slice(0, 16);
+  return createHash15("sha256").update(String(apiKey)).digest("hex").slice(0, 16);
 }
 function maskApiKey5(apiKey) {
   const value = String(apiKey ?? "");
@@ -22232,7 +22513,7 @@ function discoverMinimaxKeysFromDshCredentials(rawText) {
   flush();
   return entries.filter((entry) => entry.apiKey.length > 0);
 }
-function discoverLocalMinimaxKeys({ homeDir = os3.homedir(), env = process.env } = {}) {
+function discoverLocalMinimaxKeys({ homeDir = os4.homedir(), env = process.env } = {}) {
   const discovered = [];
   const seen = /* @__PURE__ */ new Set();
   const add = (apiKey, source, label) => {
@@ -22253,10 +22534,10 @@ function discoverLocalMinimaxKeys({ homeDir = os3.homedir(), env = process.env }
     add(env.MINIMAX_CN_API_KEY, "env:MINIMAX_CN_API_KEY", `Env MINIMAX_CN_API_KEY (${maskApiKey5(env.MINIMAX_CN_API_KEY)})`);
   }
   try {
-    const dshHome = typeof env?.DSH_HOME === "string" && env.DSH_HOME.trim().length > 0 ? env.DSH_HOME : path2.join(homeDir, ".dsh");
-    const credentialPath = path2.join(dshHome, ".credentials.yaml");
-    if (existsSync8(credentialPath)) {
-      const raw = readFileSync7(credentialPath, "utf8");
+    const dshHome = typeof env?.DSH_HOME === "string" && env.DSH_HOME.trim().length > 0 ? env.DSH_HOME : path3.join(homeDir, ".dsh");
+    const credentialPath = path3.join(dshHome, ".credentials.yaml");
+    if (existsSync9(credentialPath)) {
+      const raw = readFileSync8(credentialPath, "utf8");
       for (const item of discoverMinimaxKeysFromDshCredentials(raw)) {
         add(item.apiKey, `dsh_credentials:${item.ref}`, `DSH ${item.ref} (${maskApiKey5(item.apiKey)})`);
       }
@@ -22416,11 +22697,12 @@ var MinimaxDriver = class {
     requestExecutor = null,
     fetchImpl = globalThis.fetch,
     env = process.env,
-    homeDir = os3.homedir(),
+    homeDir = os4.homedir(),
     endpoint: endpoint2 = env?.DOCKYARD_MINIMAX_ENDPOINT || DEFAULT_MINIMAX_CHAT_ENDPOINT,
     modelsUrl = env?.DOCKYARD_MINIMAX_MODELS_ENDPOINT || DEFAULT_MINIMAX_MODELS_ENDPOINT,
     quotaUrl = env?.DOCKYARD_MINIMAX_QUOTA_ENDPOINT || DEFAULT_MINIMAX_QUOTA_ENDPOINT,
-    quotaTimeoutMs = 2e4
+    quotaTimeoutMs = 2e4,
+    minimaxCodeSessionsLoader = null
   } = {}) {
     this.fetchImpl = fetchImpl;
     this.env = env;
@@ -22433,6 +22715,7 @@ var MinimaxDriver = class {
       env
     });
     this.requestExecutor = requestExecutor ?? createMinimaxNativeExecutor({ fetchImpl, env, endpoint: endpoint2 });
+    this.minimaxCodeSessionsLoader = minimaxCodeSessionsLoader ?? (() => loadMinimaxCodeSessions({ homeDir, env }));
   }
   async #secretFor(account, context = {}) {
     return readSecret2(context.secretStore, account?.auth?.credentialRef);
@@ -22504,11 +22787,60 @@ var MinimaxDriver = class {
   async refreshAccount(account, context = {}) {
     const secret = await this.#secretFor(account, context);
     const now = context.now instanceof Date ? context.now : /* @__PURE__ */ new Date();
+    let checkin = null;
+    if (this.minimaxCodeSessionsLoader) {
+      try {
+        const sessions = this.minimaxCodeSessionsLoader() ?? [];
+        let session = sessions.find((item) => item?.region === "cn") ?? sessions[0] ?? null;
+        if (session) {
+          if (session.expiresAtMs && session.expiresAtMs <= now.getTime() + 5 * 60 * 1e3) {
+            try {
+              const refreshed = await refreshMinimaxCodeSession({
+                session,
+                fetchImpl: this.fetchImpl,
+                timeoutMs: Math.min(this.quotaTimeoutMs, 2e4),
+                now,
+                env: this.env
+              });
+              persistMinimaxCodeSession(session, refreshed);
+              session = { ...session, ...refreshed };
+            } catch (error) {
+              if (error?.authExpired) {
+                checkin = {
+                  active: false,
+                  checkedIn: false,
+                  claimed: false,
+                  error: redactError(error)
+                };
+                session = null;
+              }
+            }
+          }
+        }
+        if (session) {
+          const status = await claimMinimaxCodeDailyCheckin({
+            session,
+            fetchImpl: this.fetchImpl,
+            timeoutMs: Math.min(this.quotaTimeoutMs, 15e3),
+            now
+          });
+          checkin = { ...status, updatedAt: now.toISOString() };
+        }
+      } catch (error) {
+        checkin = {
+          active: false,
+          checkedIn: false,
+          claimed: false,
+          error: redactError(error)
+        };
+      }
+    }
     return {
       health: {
         status: secret?.apiKey ? "healthy" : "expired",
         lastCheckedAt: now.toISOString()
-      }
+      },
+      ...checkin ? { resources: { checkin } } : {}
     };
   }
   async getQuota(account, context = {}) {
@@ -22635,14 +22967,14 @@ function createMinimaxModule({ driver = {} } = {}) {
 }
 
 // modules/provider-workbuddy/src/driver.mjs
-import os5 from "node:os";
+import os6 from "node:os";
 
 // modules/provider-workbuddy/src/workbuddy-auth.mjs
 import { execFileSync as execFileSync4 } from "node:child_process";
-import { createDecipheriv, createHash as createHash15 } from "node:crypto";
-import { existsSync as existsSync9, readFileSync as readFileSync8 } from "node:fs";
-import os4 from "node:os";
-import path3 from "node:path";
+import { createDecipheriv, createHash as createHash16 } from "node:crypto";
+import { existsSync as existsSync10, readFileSync as readFileSync9 } from "node:fs";
+import os5 from "node:os";
+import path4 from "node:path";
 var WORKBUDDY_CN_BASE_URL = "https://www.workbuddy.cn";
 var WORKBUDDY_CN_CATALOG_URL = "https://www.codebuddy.cn/console/enterprises/personal/models";
 var WORKBUDDY_CHAT_PATH = "/v2/chat/completions";
@@ -22722,14 +23054,14 @@ function regionForDomain(domain) {
 function resolveWorkBuddyElectronExecutable({
   platform = process.platform,
   env = process.env,
-  homeDir = os4.homedir()
+  homeDir = os5.homedir()
 } = {}) {
   const override = stripWrapping(env?.WORKBUDDY_APP_PATH);
-  if (override && existsSync9(override)) return override;
+  if (override && existsSync10(override)) return override;
   if (platform === "darwin") {
-    for (const root of ["/Applications", path3.join(homeDir, "Applications")]) {
-      const candidate2 = path3.join(root, "WorkBuddy.app", "Contents", "MacOS", "Electron");
-      if (existsSync9(candidate2)) return candidate2;
+    for (const root of ["/Applications", path4.join(homeDir, "Applications")]) {
+      const candidate2 = path4.join(root, "WorkBuddy.app", "Contents", "MacOS", "Electron");
+      if (existsSync10(candidate2)) return candidate2;
     }
     return null;
   }
@@ -22738,12 +23070,12 @@ function resolveWorkBuddyElectronExecutable({
     const programFiles = env?.ProgramFiles;
     const programFilesX86 = env?.ProgramFilesX86;
     const candidates = [
-      local ? path3.join(local, "Programs", "WorkBuddy", "WorkBuddy.exe") : null,
-      local ? path3.join(local, "WorkBuddy", "WorkBuddy.exe") : null,
-      programFiles ? path3.join(programFiles, "WorkBuddy", "WorkBuddy.exe") : null,
-      programFilesX86 ? path3.join(programFilesX86, "WorkBuddy", "WorkBuddy.exe") : null
+      local ? path4.join(local, "Programs", "WorkBuddy", "WorkBuddy.exe") : null,
+      local ? path4.join(local, "WorkBuddy", "WorkBuddy.exe") : null,
+      programFiles ? path4.join(programFiles, "WorkBuddy", "WorkBuddy.exe") : null,
+      programFilesX86 ? path4.join(programFilesX86, "WorkBuddy", "WorkBuddy.exe") : null
     ].filter(Boolean);
-    return candidates.find((candidate2) => existsSync9(candidate2)) ?? null;
+    return candidates.find((candidate2) => existsSync10(candidate2)) ?? null;
   }
   return null;
 }
@@ -22782,22 +23114,22 @@ function loadWorkBuddyKeyDescriptor({
   cachedKeyDescriptor = JSON.parse(result.value);
   return cachedKeyDescriptor;
 }
-function findWorkBuddyAuthFile({ homeDir = os4.homedir(), env = process.env } = {}) {
+function findWorkBuddyAuthFile({ homeDir = os5.homedir(), env = process.env } = {}) {
   const candidates = [];
   const override = stripWrapping(env?.WORKBUDDY_AUTH_FILE);
   if (override) candidates.push(override);
-  const configDir = stripWrapping(env?.WORKBUDDY_CONFIG_DIR) || path3.join(homeDir, ".workbuddy");
+  const configDir = stripWrapping(env?.WORKBUDDY_CONFIG_DIR) || path4.join(homeDir, ".workbuddy");
   candidates.push(
-    path3.join(configDir, "auth", "workbuddy-desktop.info"),
-    path3.join(homeDir, ".workbuddy", "auth", "workbuddy-desktop.info")
+    path4.join(configDir, "auth", "workbuddy-desktop.info"),
+    path4.join(homeDir, ".workbuddy", "auth", "workbuddy-desktop.info")
   );
   if (process.platform === "darwin") {
-    candidates.push(path3.join(homeDir, "Library", "Application Support", "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info"));
+    candidates.push(path4.join(homeDir, "Library", "Application Support", "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info"));
   } else if (process.platform === "win32") {
     const appData = stripWrapping(env?.APPDATA);
-    if (appData) candidates.push(path3.join(appData, "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info"));
+    if (appData) candidates.push(path4.join(appData, "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info"));
   }
-  return candidates.find((candidate2) => existsSync9(candidate2)) ?? null;
+  return candidates.find((candidate2) => existsSync10(candidate2)) ?? null;
 }
 function envelopeKeyId(wrapper) {
   try {
@@ -22838,7 +23170,7 @@ function decryptSessionFields(raw, key, keyId) {
   };
 }
 function loadWorkBuddyDesktopSession({
-  homeDir = os4.homedir(),
+  homeDir = os5.homedir(),
   env = process.env,
   electronPath,
   execFileImpl = execFileSync4,
@@ -22850,7 +23182,7 @@ function loadWorkBuddyDesktopSession({
   }
   let raw;
   try {
-    raw = JSON.parse(readFileSync8(authFile, "utf8"));
+    raw = JSON.parse(readFileSync9(authFile, "utf8"));
   } catch (error) {
     throw new Error(`\u8BFB\u53D6 WorkBuddy \u767B\u5F55\u6001\u5931\u8D25\uFF1A${error?.message ?? error}`);
   }
@@ -22863,8 +23195,8 @@ function loadWorkBuddyDesktopSession({
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const descriptor = keyDescriptorLoader({ electronPath, execFileImpl });
-        const key = createHash15("sha256").update(String(descriptor.atRestSecretKey), "utf8").digest();
-        const keyId = createHash15("sha256").update(key).digest("hex").slice(0, 16);
+        const key = createHash16("sha256").update(String(descriptor.atRestSecretKey), "utf8").digest();
+        const keyId = createHash16("sha256").update(key).digest("hex").slice(0, 16);
         const wrapper = auth.accessToken?.$wbEncrypted === 1 ? auth.accessToken : auth.refreshToken;
         if (wrapper && envelopeKeyId(wrapper) && envelopeKeyId(wrapper) !== keyId) {
           clearWorkBuddyKeyDescriptorCache();
@@ -23706,8 +24038,8 @@ async function claimWorkBuddyDailyCheckin({
   if (!session?.accessToken) throw new Error("WorkBuddy \u767B\u5F55\u6001\u7F3A\u5C11 accessToken");
   assertSecureEndpointUrl(endpoint2, "WorkBuddy endpoint");
   const base = String(endpoint2).replace(/\/+$/, "");
-  const call = async (path4) => {
-    const { body } = await fetchJson(`${base}${path4}`, {
+  const call = async (path5) => {
+    const { body } = await fetchJson(`${base}${path5}`, {
       method: "POST",
       headers: workbuddyCheckinHeaders(session),
       body: "{}"
@@ -23751,7 +24083,7 @@ var WorkBuddyDriver = class {
   constructor({
     fetchImpl = globalThis.fetch,
     env = process.env,
-    homeDir = os5.homedir(),
+    homeDir = os6.homedir(),
     electronPath,
     sessionLoader = null,
     catalogLoader = null,
@@ -24143,7 +24475,7 @@ function createWorkBuddyModule({ driver = {} } = {}) {
 
 // modules/provider-croil-free/src/native-transport.mjs
 import { execFile as execFile2 } from "node:child_process";
-import { createHash as createHash16 } from "node:crypto";
+import { createHash as createHash17 } from "node:crypto";
 import { promisify } from "node:util";
 var execFileAsync = promisify(execFile2);
 var PROVIDER_ID25 = "croli-free";
@@ -24213,7 +24545,7 @@ function firstString15(...values) {
   return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
 }
 function fingerprintCroliKey(key) {
-  return createHash16("sha256").update(String(key ?? "")).digest("hex").slice(0, 16);
+  return createHash17("sha256").update(String(key ?? "")).digest("hex").slice(0, 16);
 }
 function maskCroliKey(key) {
   const value = String(key ?? "");
@@ -26193,9 +26525,9 @@ function exportTarget(value) {
   }
   return null;
 }
-async function isFile2(path4) {
+async function isFile2(path5) {
   try {
-    await access(path4);
+    await access(path5);
     return true;
   } catch {
     return false;
@@ -27027,9 +27359,9 @@ var dockyardDshConstants = Object.freeze({
 });
 
 // packages/dsh-plugin/src/dockyard-credential-store.mjs
-import { createHash as createHash17 } from "node:crypto";
+import { createHash as createHash18 } from "node:crypto";
 function dshCredentialRef(ref) {
-  const digest = createHash17("sha256").update(String(ref)).digest("hex");
+  const digest = createHash18("sha256").update(String(ref)).digest("hex");
   return `DOCKYARD_DSH_${digest}`;
 }
 function parseCredential(value) {
@@ -27084,10 +27416,10 @@ function baseUrlFor(providerId, profile) {
   const baseUrl = configured || builtinBaseUrls.get(providerId) || null;
   return baseUrl ? validateNativeEndpoint(baseUrl, { providerId }) : null;
 }
-function endpoint(baseUrl, path4) {
+function endpoint(baseUrl, path5) {
   if (!baseUrl) throw new Error("provider \u6CA1\u6709\u8FD4\u56DE\u53EF\u7528\u7684 base URL");
   const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-  return new URL(path4.replace(/^\//, ""), base).toString();
+  return new URL(path5.replace(/^\//, ""), base).toString();
 }
 async function readJson2(response) {
   const raw = await response.text();
@@ -27303,9 +27635,9 @@ async function* iterateWithContext(storage, state, next) {
     await storage.run(state, () => iterator.return?.());
   }
 }
-function pathValue(source, path4 = []) {
+function pathValue(source, path5 = []) {
   let current = source;
-  for (const segment of path4) {
+  for (const segment of path5) {
     if (!current || typeof current !== "object") return void 0;
     current = current[segment];
   }
@@ -27973,7 +28305,7 @@ function apply(ctx, config = {}) {
                   return;
                 }
                 const filePath = join19(process.cwd(), "artifacts", cleanPath);
-                if (!existsSync10(filePath)) {
+                if (!existsSync11(filePath)) {
                   res.writeHead(404);
                   res.end("Not Found");
                   return;
@@ -27988,7 +28320,7 @@ function apply(ctx, config = {}) {
                   svg: "image/svg+xml"
                 };
                 const contentType = mimeTypes[ext] ?? "application/octet-stream";
-                const content = readFileSync9(filePath);
+                const content = readFileSync10(filePath);
                 res.writeHead(200, {
                   "Content-Type": contentType,
                   "Content-Length": content.length,

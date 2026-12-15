@@ -37,3 +37,14 @@ export {
   createMinimaxNativeExecutor,
   minimaxNativeTransportConstants,
 } from "./native-transport.mjs";
+
+export {
+  MINIMAX_CODE_OAUTH_CLIENT_ID,
+  MINIMAX_CODE_SIGNIN_BASE,
+  MINIMAX_CODE_SIGN_SECRET,
+  claimMinimaxCodeDailyCheckin,
+  loadMinimaxCodeSessions,
+  minimaxCodeSigninHeaders,
+  persistMinimaxCodeSession,
+  refreshMinimaxCodeSession,
+} from "./minimax-code-auth.mjs";

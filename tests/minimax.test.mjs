@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import {
   BUILTIN_MINIMAX_MODELS,
+  claimMinimaxCodeDailyCheckin,
   createMinimaxCatalogLoader,
   createMinimaxDriver,
   createMinimaxModule,
   createMinimaxNativeExecutor,
   discoverLocalMinimaxKeys,
   discoverMinimaxKeysFromDshCredentials,
+  loadMinimaxCodeSessions,
+  minimaxCodeSigninHeaders,
   minimaxQuotaWindows,
   parseMinimaxCatalog,
+  refreshMinimaxCodeSession,
   summarizeMinimaxCandidate,
   buildMinimaxRequest,
 } from "../modules/provider-minimax/src/index.mjs";
@@ -447,4 +451,131 @@ test("the runtime registers minimax in its default provider list", async () => {
   const { createDefaultProviderEntries } = await import("../packages/runtime/src/dockyard-runtime.mjs");
   const entries = createDefaultProviderEntries({});
   assert.ok(entries.some((entry) => entry.module.manifest.id === "minimax"));
+});
+
+function writeMinimaxCodeAuth(dir, { expiresAtMs = Date.now() + 3600_000, generation = 5 } = {}) {
+  const home = join(dir, ".minimax", "auth", "prod", "cn", "mcode-public");
+  mkdirSync(home, { recursive: true });
+  const recordKey = "com.minimax.mcode.oauth.prod.cn\u0000test-account";
+  writeFileSync(join(home, "auth.json"), JSON.stringify({
+    schemaVersion: 1,
+    records: {
+      [recordKey]: {
+        schemaVersion: 1,
+        accessToken: "mmoat_test_token",
+        refreshToken: "mmort_test_refresh",
+        tokenType: "Bearer",
+        clientId: "mcode-public",
+        scopes: ["agent.default"],
+        audience: "agent-backend",
+        expiresAtMs,
+        generation,
+        loginEpoch: "epoch-1",
+      },
+    },
+  }));
+  writeFileSync(join(home, "auth-state.json"), JSON.stringify({
+    schemaVersion: 2,
+    status: "authenticated",
+    buildEnv: "prod",
+    region: "cn",
+    generation,
+    expiresAtMs,
+  }));
+  return { home, recordKey };
+}
+
+test("loadMinimaxCodeSessions reads the desktop app's namespaced OAuth login", () => {
+  const dir = mkdtempSync(join(tmpdir(), "minimax-code-auth-"));
+  try {
+    const { recordKey } = writeMinimaxCodeAuth(dir);
+    const sessions = loadMinimaxCodeSessions({ homeDir: dir, env: {} });
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0].region, "cn");
+    assert.equal(sessions[0].accessToken, "mmoat_test_token");
+    assert.equal(sessions[0].refreshToken, "mmort_test_refresh");
+    assert.equal(sessions[0].recordKey, recordKey);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("minimaxCodeSigninHeaders signs the check-in call like the desktop page", () => {
+  const headers = minimaxCodeSigninHeaders({ accessToken: "mmoat_x" }, { nowSeconds: 1700000000, body: "{}" });
+  assert.equal(headers.Authorization, "Bearer mmoat_x");
+  assert.equal(headers["x-timestamp"], "1700000000");
+  assert.match(headers["x-signature"], /^[0-9a-f]{32}$/u);
+});
+
+test("claimMinimaxCodeDailyCheckin claims only when today is claimable", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url: String(url), method: init.method });
+    if (String(url).includes("/signin/status")) {
+      return jsonResponse({ data: { days: [{ day_no: 4, points: 1000, status: 2, is_today: true }] }, base_resp: { status_code: 0 } });
+    }
+    return jsonResponse({ data: { claim_result: 1, day_no: 4, points: 1000 }, base_resp: { status_code: 0 } });
+  };
+  const result = await claimMinimaxCodeDailyCheckin({
+    session: { accessToken: "mmoat_x", expiresAtMs: Date.now() + 3600_000 },
+    fetchImpl,
+    now: new Date(),
+  });
+  assert.equal(result.claimed, true);
+  assert.equal(result.checkedIn, true);
+  assert.equal(result.streakDays, 4);
+  assert.equal(calls.filter((call) => call.method === "POST").length, 1);
+
+  const alreadyCalls = [];
+  const already = await claimMinimaxCodeDailyCheckin({
+    session: { accessToken: "mmoat_x", expiresAtMs: Date.now() + 3600_000 },
+    fetchImpl: async (url) => {
+      alreadyCalls.push(String(url));
+      return jsonResponse({ data: { days: [{ day_no: 4, points: 1000, status: 3, is_today: true }] }, base_resp: { status_code: 0 } });
+    },
+  });
+  assert.equal(already.checkedIn, true);
+  assert.equal(already.claimed, false);
+  assert.equal(alreadyCalls.filter((url) => url.includes("/claim")).length, 0);
+});
+
+test("refreshMinimaxCodeSession refreshes an expiring MiniMax Code access token", async () => {
+  const fetchImpl = async (url, init) => {
+    assert.match(String(url), /account\.minimax\.cn\/oauth2\/token/u);
+    assert.match(String(init.body), /grant_type=refresh_token/u);
+    return jsonResponse({ access_token: "mmoat_new", refresh_token: "mmort_new", token_type: "Bearer", expires_in: 3600, scope: "agent.default" });
+  };
+  const refreshed = await refreshMinimaxCodeSession({
+    session: { accessToken: "mmoat_old", refreshToken: "mmort_old", clientId: "mcode-public", generation: 5, region: "cn", expiresAtMs: 1 },
+    fetchImpl,
+    now: new Date(1700000000000),
+  });
+  assert.equal(refreshed.accessToken, "mmoat_new");
+  assert.equal(refreshed.refreshToken, "mmort_new");
+  assert.equal(refreshed.expiresAtMs, 1700000000000 + 3600_000);
+  assert.equal(refreshed.generation, 6);
+});
+
+test("refreshAccount runs MiniMax Code check-in and stores the result in resources", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "minimax-checkin-"));
+  writeMinimaxCodeAuth(dir);
+  const fetchImpl = async (url) => {
+    if (String(url).includes("/signin/status")) {
+      return jsonResponse({ data: { days: [{ day_no: 2, points: 400, status: 3, is_today: true }] }, base_resp: { status_code: 0 } });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  const driver = createMinimaxDriver({
+    env: {},
+    homeDir: dir,
+    fetchImpl,
+  });
+  const secretStore = memorySecretStore();
+  const [account] = await driver.importSource({ apiKey: "sk-cp-checkin-1234567890" }, { secretStore });
+  const result = await driver.refreshAccount(account, { secretStore });
+  assert.equal(result.resources.checkin.checkedIn, true);
+  assert.equal(result.resources.checkin.streakDays, 2);
+  assert.equal(result.resources.checkin.dailyCredit, 400);
+  assert.ok(result.resources.checkin.updatedAt);
+  rmSync(dir, { recursive: true, force: true });
 });

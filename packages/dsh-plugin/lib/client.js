@@ -15738,6 +15738,7 @@ var DOCKYARD_LOCALES = Object.freeze({
     "subscription.antigravityNote": "\u6DFB\u52A0\u8D26\u53F7\u65F6\uFF0CDSH \u4F1A\u63A5\u5165 Google \u5B98\u65B9\u4F1A\u8BDD\u5E76\u8BFB\u53D6\u5B9E\u65F6\u989D\u5EA6\uFF1B\u8BF7\u6309\u5B98\u65B9\u5BA2\u6237\u7AEF\u6216\u6388\u6743\u9875\u63D0\u793A\u5B8C\u6210\u767B\u5F55\u3002",
     "subscription.antigravityLogin": "Antigravity",
     "subscription.workbuddyNote": "\u8BF7\u5148\u5728 WorkBuddy \u684C\u9762\u5BA2\u6237\u7AEF\u767B\u5F55\uFF1B\u56DE\u5230\u8FD9\u91CC\u70B9\u300C\u626B\u63CF\u672C\u673A\u300D\u5E76\u6DFB\u52A0\u5019\u9009\u8D26\u53F7\u3002\u6A21\u578B\u8C03\u7528\u4F1A\u6D88\u8017 WorkBuddy \u79EF\u5206\uFF0C\u989D\u5EA6\u5237\u65B0\u65F6\u4F1A\u81EA\u52A8\u68C0\u67E5\u5E76\u9886\u53D6\u6BCF\u65E5\u7B7E\u5230\u3002",
+    "subscription.minimaxNote": "Minimax \u6BCF\u65E5\u7B7E\u5230\u8BFB\u53D6\u672C\u673A MiniMax Code \u684C\u9762\u7AEF\u7684\u767B\u5F55\u6001\uFF1B\u5728 MiniMax Code \u91CC\u767B\u5F55\u4E00\u6B21\u540E\uFF0C\u989D\u5EA6\u5237\u65B0\u65F6\u4F1A\u81EA\u52A8\u68C0\u67E5\u5E76\u9886\u53D6\u6BCF\u65E5\u7B7E\u5230\u3002",
     "subscription.addTitle": "\u6DFB\u52A0\u8BA2\u9605",
     "native.notice.requestPool": "API Key \u53EA\u901A\u8FC7 DSH Credentials \u4FDD\u5B58\uFF0C\u4E0D\u4F1A\u56DE\u663E\uFF0C\u4E5F\u4E0D\u4F1A\u5199\u5165\u6D4F\u89C8\u5668\u5B58\u50A8\u3002\u5F53\u524D\u5DF2\u63A5\u5165\u8BF7\u6C42\u7EA7 Key \u6C60\uFF1A\u624B\u52A8\u3001\u8F6E\u8BE2\u548C\u5931\u8D25\u8F6C\u79FB\u4E0D\u4F1A\u6539\u5199 provider \u7684\u6FC0\u6D3B\u914D\u7F6E\u3002",
     "native.notice.manual": "API Key \u53EA\u901A\u8FC7 DSH Credentials \u4FDD\u5B58\uFF0C\u4E0D\u4F1A\u56DE\u663E\uFF0C\u4E5F\u4E0D\u4F1A\u5199\u5165\u6D4F\u89C8\u5668\u5B58\u50A8\u3002\u5F53\u524D DSH \u9002\u914D\u5668\u672A\u66B4\u9732\u8BF7\u6C42\u7EA7 Key \u6C60\uFF0C\u6682\u53EA\u80FD\u624B\u52A8\u5207\u6362\u6FC0\u6D3B Key\u3002",
@@ -15967,6 +15968,7 @@ var DOCKYARD_LOCALES = Object.freeze({
     "subscription.antigravityNote": "When adding an account, DSH connects to the official Google session and reads live quota. Follow the official client or authorization page prompts to sign in.",
     "subscription.antigravityLogin": "Antigravity",
     "subscription.workbuddyNote": 'Sign in to the WorkBuddy desktop client first, then click "Scan local" here and add the candidate account. Model calls consume WorkBuddy credits; daily check-in is checked and claimed automatically during quota refreshes.',
+    "subscription.minimaxNote": "MiniMax daily check-in reads the local MiniMax Code desktop login; sign in to MiniMax Code once and check-in is checked and claimed automatically during quota refreshes.",
     "subscription.addTitle": "Add subscription",
     "native.notice.requestPool": "API Keys are stored only through DSH Credentials, never echoed or written to browser storage. The request-level Key pool is active: manual, round-robin, and failover policies do not rewrite the provider's active configuration.",
     "native.notice.manual": "API Keys are stored only through DSH Credentials, never echoed or written to browser storage. The DSH adapter does not expose a request-level Key pool yet, so only the active Key can be switched manually.",
@@ -18651,6 +18653,7 @@ function DockyardPopup({ providerId, provider, directory, modelDirectories, dire
       { className: "dockyard-dsh-popup-scroll" },
       providerId === "antigravity" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.antigravityNote")) : null,
       providerId === "workbuddy" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.workbuddyNote")) : null,
+      providerId === "minimax" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.minimaxNote")) : null,
       h(
         "div",
         { className: "dockyard-dsh-toolbar" },

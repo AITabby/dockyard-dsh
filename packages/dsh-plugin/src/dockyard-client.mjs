@@ -2179,6 +2179,7 @@ function DockyardPopup({ providerId, provider, directory, modelDirectories, dire
     h("div", { className: "dockyard-dsh-popup-scroll" },
       providerId === "antigravity" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.antigravityNote")) : null,
       providerId === "workbuddy" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.workbuddyNote")) : null,
+      providerId === "minimax" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.minimaxNote")) : null,
       h("div", { className: "dockyard-dsh-toolbar" },
         h("button", { type: "button", className: "dockyard-dsh-action", disabled: busy, onClick: onOpenOverview }, text(t, "subscription.all")),
         h("button", { type: "button", className: "dockyard-dsh-action dockyard-dsh-action-primary", disabled: busy, onClick: () => controller.refresh(providerId) }, controlState.action === "refresh" ? text(t, "status.refreshing") : text(t, "native.refresh")),
