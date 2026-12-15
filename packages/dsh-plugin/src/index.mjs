@@ -12,6 +12,8 @@ import {
 import { createGrokCatalogLoader, createGrokNativeExecutor } from "../../../modules/provider-grok/src/index.mjs";
 import { createClaudeCatalogLoader, createClaudeNativeExecutor } from "../../../modules/provider-claude/src/index.mjs";
 import { createAgentRouterCatalogLoader, createAgentRouterNativeExecutor } from "../../../modules/provider-agentrouter/src/index.mjs";
+import { createMinimaxCatalogLoader, createMinimaxNativeExecutor } from "../../../modules/provider-minimax/src/index.mjs";
+import { createWorkBuddyCatalogLoader, createWorkBuddyNativeExecutor } from "../../../modules/provider-workbuddy/src/index.mjs";
 import { createCroliFreeCatalogLoader, createCroliFreeNativeExecutor } from "../../../modules/provider-croil-free/src/index.mjs";
 import { createCursorCatalogLoader, createCursorNativeExecutor } from "../../../modules/provider-cursor/src/index.mjs";
 import { createOpencodeCatalogLoader, createOpencodeNativeExecutor } from "../../../modules/provider-opencode/src/index.mjs";
@@ -90,6 +92,8 @@ export function apply(ctx, config = {}) {
       hermes: runtimeOptions.requestExecutors?.hermes ?? createHermesNativeExecutor(runtimeOptions.hermes ?? {}),
       "openrouter-free": runtimeOptions.requestExecutors?.["openrouter-free"] ?? createOpenRouterFreeNativeExecutor(runtimeOptions["openrouter-free"] ?? runtimeOptions.openrouterFree ?? {}),
       agentrouter: runtimeOptions.requestExecutors?.agentrouter ?? createAgentRouterNativeExecutor(runtimeOptions.agentrouter ?? {}),
+      minimax: runtimeOptions.requestExecutors?.minimax ?? createMinimaxNativeExecutor(runtimeOptions.minimax ?? {}),
+      workbuddy: runtimeOptions.requestExecutors?.workbuddy ?? createWorkBuddyNativeExecutor(runtimeOptions.workbuddy ?? {}),
       "croli-free": runtimeOptions.requestExecutors?.["croli-free"] ?? createCroliFreeNativeExecutor(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {}),
     };
     runtimeOptions.catalogLoaders = {
@@ -111,6 +115,8 @@ export function apply(ctx, config = {}) {
       hermes: runtimeOptions.catalogLoaders?.hermes ?? createHermesCatalogLoader(runtimeOptions.hermes ?? {}),
       "openrouter-free": runtimeOptions.catalogLoaders?.["openrouter-free"] ?? createOpenRouterFreeCatalogLoader(runtimeOptions["openrouter-free"] ?? runtimeOptions.openrouterFree ?? {}),
       agentrouter: runtimeOptions.catalogLoaders?.agentrouter ?? createAgentRouterCatalogLoader(runtimeOptions.agentrouter ?? {}),
+      minimax: runtimeOptions.catalogLoaders?.minimax ?? createMinimaxCatalogLoader(runtimeOptions.minimax ?? {}),
+      workbuddy: runtimeOptions.catalogLoaders?.workbuddy ?? createWorkBuddyCatalogLoader(runtimeOptions.workbuddy ?? {}),
       "croli-free": runtimeOptions.catalogLoaders?.["croli-free"] ?? createCroliFreeCatalogLoader(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {}),
     };
     runtimeOptions.providers = createDefaultProviderEntries(runtimeOptions);

@@ -243,6 +243,36 @@ test("DockyardRuntime auto-imports a free account and the LLM adapter filters by
   }
 });
 
+test("the adapter filters by the sole account's selection when no default account is set", async () => {
+  const { createDockyardLlmAdapter } = await import("../packages/dsh-bridge/src/llm-adapter.mjs");
+
+  const runtime = {
+    snapshot: () => ({
+      providers: [{
+        providerId: "workbuddy",
+        accounts: [{ accountId: "wb-account-1" }],
+      }],
+    }),
+    listProviders: () => [{ id: "workbuddy" }],
+    hasProviderCapability: () => true,
+    getDefaultAccountId: () => null,
+    getModelSelection: (_provider, accountId) => (
+      accountId === "wb-account-1" ? ["hy4std", "deepseek-v4.1-flash"] : null
+    ),
+    getCatalog: async () => ({
+      models: [
+        { id: "auto" },
+        { id: "hy4std" },
+        { id: "deepseek-v4.1-flash" },
+        { id: "glm-5.4" },
+      ],
+    }),
+  };
+  const adapter = createDockyardLlmAdapter({ runtime, providerIds: ["workbuddy"] });
+  const models = await adapter.listModels("workbuddy");
+  assert.deepEqual(models.map((model) => model.id), ["hy4std", "deepseek-v4.1-flash"]);
+});
+
 test("createOpencodeNativeExecutor yields standard DSH streaming protocol", async () => {
   const { createOpencodeNativeExecutor } = await import("../modules/provider-opencode/src/native-transport.mjs");
 

@@ -1018,7 +1018,7 @@ var init_dockyard_remote_host = __esm({
 });
 
 // packages/dsh-plugin/src/index.mjs
-import { existsSync as existsSync8, readFileSync as readFileSync7 } from "node:fs";
+import { existsSync as existsSync10, readFileSync as readFileSync9 } from "node:fs";
 import { join as join19 } from "node:path";
 
 // packages/core/src/errors.mjs
@@ -1457,9 +1457,9 @@ function defineProviderModule({
 
 // packages/providers/src/provider-utils.mjs
 import { readFile } from "node:fs/promises";
-async function readJsonFile(path2) {
+async function readJsonFile(path4) {
   try {
-    return JSON.parse(await readFile(path2, "utf8"));
+    return JSON.parse(await readFile(path4, "utf8"));
   } catch (error) {
     if (error?.code === "ENOENT") return null;
     throw error;
@@ -1495,16 +1495,16 @@ function stringValue(value) {
   return value === void 0 || value === null || value === "" ? null : String(value);
 }
 var EXTENDED_THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
-function resolveContextWindowFromModel(model, fallback = 131072) {
-  if (!model) return fallback;
+function resolveContextWindowFromModel(model2, fallback = 131072) {
+  if (!model2) return fallback;
   const values = [
-    model.context_length,
-    model.contextWindow,
-    model.context_window,
-    model.maxInputTokens,
-    model.max_input_tokens,
-    model.context?.contextWindow,
-    model.metadata?.contextWindow
+    model2.context_length,
+    model2.contextWindow,
+    model2.context_window,
+    model2.maxInputTokens,
+    model2.max_input_tokens,
+    model2.context?.contextWindow,
+    model2.metadata?.contextWindow
   ];
   for (const v of values) {
     if (Number.isInteger(v) && v > 0) return v;
@@ -1513,16 +1513,16 @@ function resolveContextWindowFromModel(model, fallback = 131072) {
   }
   return fallback;
 }
-function resolveMaxTokensFromModel(model, fallback = 16384) {
-  if (!model) return fallback;
+function resolveMaxTokensFromModel(model2, fallback = 16384) {
+  if (!model2) return fallback;
   const values = [
-    model.top_provider?.max_completion_tokens,
-    model.per_request_limits?.max_completion_tokens,
-    model.max_completion_tokens,
-    model.maxOutputTokens,
-    model.max_output_tokens,
-    model.maxTokens,
-    model.max_tokens
+    model2.top_provider?.max_completion_tokens,
+    model2.per_request_limits?.max_completion_tokens,
+    model2.max_completion_tokens,
+    model2.maxOutputTokens,
+    model2.max_output_tokens,
+    model2.maxTokens,
+    model2.max_tokens
   ];
   for (const v of values) {
     if (Number.isInteger(v) && v > 0) return v;
@@ -1537,14 +1537,14 @@ function stripVendorPrefix(name2) {
   if (!match) return name2;
   return match[2].trim();
 }
-function resolveReasoningFromModel(model) {
-  if (!model) return void 0;
-  if (model.reasoning === false) return void 0;
-  if (Array.isArray(model.reasoning?.efforts) && model.reasoning.efforts.length > 0) {
-    return model.reasoning;
+function resolveReasoningFromModel(model2) {
+  if (!model2) return void 0;
+  if (model2.reasoning === false) return void 0;
+  if (Array.isArray(model2.reasoning?.efforts) && model2.reasoning.efforts.length > 0) {
+    return model2.reasoning;
   }
-  if (Array.isArray(model.reasoning?.supportedEfforts) && model.reasoning.supportedEfforts.length > 0) {
-    const raw = model.reasoning.supportedEfforts;
+  if (Array.isArray(model2.reasoning?.supportedEfforts) && model2.reasoning.supportedEfforts.length > 0) {
+    const raw = model2.reasoning.supportedEfforts;
     const standardEfforts = [
       { id: "minimal", name: "Minimal" },
       { id: "low", name: "Low" },
@@ -1562,11 +1562,11 @@ function resolveReasoningFromModel(model) {
     } else {
       efforts = standardEfforts;
     }
-    const defaultEffort = model.reasoning.defaultEffort ?? (efforts.some((e) => e.id === "high") ? "high" : efforts.some((e) => e.id === "medium") ? "medium" : efforts[0]?.id);
+    const defaultEffort = model2.reasoning.defaultEffort ?? (efforts.some((e) => e.id === "high") ? "high" : efforts.some((e) => e.id === "medium") ? "medium" : efforts[0]?.id);
     return { efforts, defaultEffort };
   }
-  if (model.supportsReasoning === true || model.onlyReasoning === true) {
-    const defaultEffort = model.reasoning?.defaultEffort ?? "high";
+  if (model2.supportsReasoning === true || model2.onlyReasoning === true) {
+    const defaultEffort = model2.reasoning?.defaultEffort ?? "high";
     return {
       efforts: [
         { id: "minimal", name: "Minimal" },
@@ -1577,8 +1577,8 @@ function resolveReasoningFromModel(model) {
       defaultEffort
     };
   }
-  if (Array.isArray(model.supported_reasoning_levels) && model.supported_reasoning_levels.length > 0) {
-    const efforts = model.supported_reasoning_levels.map((lvl) => {
+  if (Array.isArray(model2.supported_reasoning_levels) && model2.supported_reasoning_levels.length > 0) {
+    const efforts = model2.supported_reasoning_levels.map((lvl) => {
       const id = typeof lvl === "string" ? lvl : lvl?.id;
       if (!id) return null;
       const name2 = typeof lvl === "object" && lvl.name ? lvl.name : id.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -1589,12 +1589,12 @@ function resolveReasoningFromModel(model) {
       };
     }).filter(Boolean);
     if (efforts.length > 0) {
-      const defaultEffort = model.default_reasoning_level ?? (efforts.some((e) => e.id === "medium") ? "medium" : efforts[0]?.id);
+      const defaultEffort = model2.default_reasoning_level ?? (efforts.some((e) => e.id === "medium") ? "medium" : efforts[0]?.id);
       return { efforts, defaultEffort };
     }
   }
-  if (Array.isArray(model.reasoning_efforts) && model.reasoning_efforts.length > 0) {
-    const efforts = model.reasoning_efforts.map((lvl) => {
+  if (Array.isArray(model2.reasoning_efforts) && model2.reasoning_efforts.length > 0) {
+    const efforts = model2.reasoning_efforts.map((lvl) => {
       const id = typeof lvl === "string" ? lvl : lvl?.id ?? lvl?.value;
       if (!id) return null;
       const name2 = typeof lvl === "object" && (lvl.label ?? lvl.name) ? lvl.label ?? lvl.name : id.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -1605,12 +1605,12 @@ function resolveReasoningFromModel(model) {
       };
     }).filter(Boolean);
     if (efforts.length > 0) {
-      const defaultEffort = model.default_parameters?.reasoning_effort ?? (efforts.some((e) => e.id === "medium") ? "medium" : efforts[0]?.id);
+      const defaultEffort = model2.default_parameters?.reasoning_effort ?? (efforts.some((e) => e.id === "medium") ? "medium" : efforts[0]?.id);
       return { efforts, defaultEffort };
     }
   }
-  if (Array.isArray(model.supported_parameters) && model.supported_parameters.includes("reasoning_effort")) {
-    const id = String(model.id ?? "").toLowerCase();
+  if (Array.isArray(model2.supported_parameters) && model2.supported_parameters.includes("reasoning_effort")) {
+    const id = String(model2.id ?? "").toLowerCase();
     const supportsMax = id.includes("ultra") || id.includes("o1") || id.includes("o3") || id.includes("deepseek-r1");
     const efforts = [
       { id: "low", name: "Low", description: "\u5FEB\u901F\u601D\u8003\uFF0C\u4FDD\u7559\u57FA\u7840\u63A8\u7406" },
@@ -1618,12 +1618,12 @@ function resolveReasoningFromModel(model) {
       { id: "high", name: "High", description: "\u6DF1\u5EA6\u601D\u8003\uFF0C\u9002\u5408\u590D\u6742\u903B\u8F91\u4E0E\u591A\u6B65\u9AA4\u5206\u6790" },
       ...supportsMax ? [{ id: "max", name: "Max", description: "\u6781\u81F4\u601D\u8003\uFF0C\u6700\u9AD8\u63A8\u6F14\u6DF1\u5EA6" }] : []
     ];
-    const defaultEffort = typeof model.default_parameters?.reasoning_effort === "string" ? model.default_parameters.reasoning_effort : "medium";
+    const defaultEffort = typeof model2.default_parameters?.reasoning_effort === "string" ? model2.default_parameters.reasoning_effort : "medium";
     return { efforts, defaultEffort };
   }
-  if (model.thinkingLevelMap && typeof model.thinkingLevelMap === "object") {
+  if (model2.thinkingLevelMap && typeof model2.thinkingLevelMap === "object") {
     const supported = EXTENDED_THINKING_LEVELS.filter((level) => {
-      const mapped = model.thinkingLevelMap[level];
+      const mapped = model2.thinkingLevelMap[level];
       if (mapped === null) return false;
       if (level === "xhigh" || level === "max") return mapped !== void 0 && mapped !== null;
       return true;
@@ -1636,7 +1636,7 @@ function resolveReasoningFromModel(model) {
     const defaultEffort = supported.includes("medium") ? "medium" : supported.includes("high") ? "high" : supported[0];
     return { efforts, defaultEffort };
   }
-  if (model.reasoning === true) {
+  if (model2.reasoning === true) {
     const supported = ["minimal", "low", "medium", "high"];
     return {
       efforts: supported.map((id) => ({ id, name: id.charAt(0).toUpperCase() + id.slice(1) })),
@@ -1690,7 +1690,7 @@ function redactError(error) {
 }
 function recursiveQuotaWindows(value, { source, now = /* @__PURE__ */ new Date(), prefix = "quota" } = {}) {
   const windows = [];
-  function visit(node, path2, label) {
+  function visit(node, path4, label) {
     if (!node || typeof node !== "object" || Array.isArray(node)) return;
     const usedPercent = finiteNumber(node.used_percent ?? node.usedPercent);
     const remainingFraction = finiteNumber(node.remaining_fraction ?? node.remainingFraction);
@@ -1712,8 +1712,8 @@ function recursiveQuotaWindows(value, { source, now = /* @__PURE__ */ new Date()
         unit = unit ?? "percent";
       }
       windows.push({
-        id: path2 || prefix,
-        name: label || path2 || prefix,
+        id: path4 || prefix,
+        name: label || path4 || prefix,
         remaining,
         limit,
         unit,
@@ -1723,7 +1723,7 @@ function recursiveQuotaWindows(value, { source, now = /* @__PURE__ */ new Date()
     }
     for (const [key, child] of Object.entries(node)) {
       if (child && typeof child === "object" && !Array.isArray(child)) {
-        visit(child, path2 ? `${path2}.${key}` : key, key);
+        visit(child, path4 ? `${path4}.${key}` : key, key);
       }
     }
   }
@@ -2413,7 +2413,7 @@ function reconcileModelSelection(enabledModelIds, models) {
   if (!Array.isArray(enabledModelIds)) return null;
   if (enabledModelIds.length === 0) return [];
   const available = new Set(
-    (Array.isArray(models) ? models : []).map((model) => typeof model?.id === "string" ? model.id : null).filter(Boolean)
+    (Array.isArray(models) ? models : []).map((model2) => typeof model2?.id === "string" ? model2.id : null).filter(Boolean)
   );
   if (available.size === 0) return enabledModelIds;
   const kept = enabledModelIds.filter((id) => available.has(id));
@@ -2517,7 +2517,7 @@ var ModelSelectionStore = class {
     const enabled = this.get(providerId);
     if (enabled === null) return models;
     const set = new Set(enabled);
-    return models.filter((model) => set.has(model.id));
+    return models.filter((model2) => set.has(model2.id));
   }
 };
 
@@ -2572,14 +2572,14 @@ function modelCapacityText(value) {
   if (!Number.isInteger(value) || value <= 0) return null;
   return `${new Intl.NumberFormat().format(value)} tokens`;
 }
-function modelDescription(model) {
+function modelDescription(model2) {
   const details = [];
-  if (typeof model.description === "string" && model.description.length > 0) {
-    details.push(model.description);
+  if (typeof model2.description === "string" && model2.description.length > 0) {
+    details.push(model2.description);
   }
-  const context = modelCapacityText(model.contextWindow);
+  const context = modelCapacityText(model2.contextWindow);
   details.push(context ? `\u4E0A\u4E0B\u6587 ${context}` : "\u4E0A\u4E0B\u6587\u672A\u7531 provider \u8FD4\u56DE");
-  const output = modelCapacityText(model.maxTokens);
+  const output = modelCapacityText(model2.maxTokens);
   if (output) details.push(`\u8F93\u51FA\u4E0A\u9650 ${output}`);
   return details.join(" \xB7 ");
 }
@@ -2612,27 +2612,27 @@ function cleanModelDisplayName(name2, id) {
 function providerCatalogModels(providerId, catalog) {
   if (!Array.isArray(catalog?.models)) return [];
   const seen = /* @__PURE__ */ new Set();
-  return catalog.models.filter((model) => {
-    if (!model || model.unavailable === true) return false;
-    if (typeof model.id !== "string" || model.id.length === 0 || seen.has(model.id)) return false;
-    seen.add(model.id);
+  return catalog.models.filter((model2) => {
+    if (!model2 || model2.unavailable === true) return false;
+    if (typeof model2.id !== "string" || model2.id.length === 0 || seen.has(model2.id)) return false;
+    seen.add(model2.id);
     return true;
-  }).map((model) => {
-    const reasoning = normalizeDshReasoning(model.reasoning);
-    const contextWindow = Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? model.contextWindow : void 0;
+  }).map((model2) => {
+    const reasoning = normalizeDshReasoning(model2.reasoning);
+    const contextWindow = Number.isInteger(model2.contextWindow) && model2.contextWindow > 0 ? model2.contextWindow : void 0;
     let defaultMaxTokens = void 0;
-    if (Number.isInteger(model.maxTokens) && model.maxTokens > 0) {
-      const cap = providerId === "croli-free" ? Math.max(1024, Math.floor((contextWindow ?? model.maxTokens) * 0.2)) : contextWindow ? Math.max(1024, Math.min(16384, Math.floor(contextWindow * 0.2))) : 16384;
-      defaultMaxTokens = Math.min(model.maxTokens, cap);
+    if (Number.isInteger(model2.maxTokens) && model2.maxTokens > 0) {
+      const cap = providerId === "croli-free" ? Math.max(1024, Math.floor((contextWindow ?? model2.maxTokens) * 0.2)) : contextWindow ? Math.max(1024, Math.min(16384, Math.floor(contextWindow * 0.2))) : 16384;
+      defaultMaxTokens = Math.min(model2.maxTokens, cap);
     } else if (contextWindow) {
       defaultMaxTokens = Math.min(8192, Math.floor(contextWindow * 0.2));
     }
     return {
       provider: providerId,
-      id: model.id,
-      name: cleanModelDisplayName(model.name, model.id),
-      description: modelDescription(model),
-      ...Array.isArray(model.inputModalities) ? { inputModalities: [...model.inputModalities] } : {},
+      id: model2.id,
+      name: cleanModelDisplayName(model2.name, model2.id),
+      description: modelDescription(model2),
+      ...Array.isArray(model2.inputModalities) ? { inputModalities: [...model2.inputModalities] } : {},
       ...contextWindow ? { context: { contextWindow } } : {},
       ...defaultMaxTokens !== void 0 ? { defaultMaxTokens } : {},
       ...reasoning ? { reasoning } : {}
@@ -2824,8 +2824,8 @@ function retryFinishFromThrownError(error) {
     }
   };
 }
-function resolveFallbackModelMetadata(provider, model) {
-  const id = String(model ?? "").toLowerCase();
+function resolveFallbackModelMetadata(provider, model2) {
+  const id = String(model2 ?? "").toLowerCase();
   let contextWindow = 131072;
   let maxTokens = 8192;
   if (id.includes("gemini")) {
@@ -2878,8 +2878,8 @@ function resolveFallbackModelMetadata(provider, model) {
   }
   return {
     provider,
-    id: model,
-    name: model,
+    id: model2,
+    name: model2,
     context: { contextWindow },
     defaultMaxTokens: maxTokens
   };
@@ -2929,7 +2929,7 @@ function createDockyardLlmAdapter({
     });
   }
   function modelSignature(catalog) {
-    const ids = Array.isArray(catalog?.models) ? catalog.models.map((model) => model?.id).filter(Boolean) : [];
+    const ids = Array.isArray(catalog?.models) ? catalog.models.map((model2) => model2?.id).filter(Boolean) : [];
     return ids.sort().join("\n");
   }
   function catalogAccountId(provider) {
@@ -2996,14 +2996,14 @@ function createDockyardLlmAdapter({
       });
     }
   }
-  function fastResolveModel(provider, model) {
-    const fallback = resolveFallbackModelMetadata(provider, model);
+  function fastResolveModel(provider, model2) {
+    const fallback = resolveFallbackModelMetadata(provider, model2);
     const catalog = cachedProviderCatalog(provider);
     if (!catalog) {
       warmProviderCatalog(provider);
       return fallback;
     }
-    return providerCatalogModels(provider, catalog).find((entry) => entry.id === model) ?? fallback;
+    return providerCatalogModels(provider, catalog).find((entry) => entry.id === model2) ?? fallback;
   }
   return {
     providerInfo(provider) {
@@ -3029,7 +3029,12 @@ function createDockyardLlmAdapter({
       const cached = cachedProviderCatalog(provider);
       const catalog = cached ?? await providerCatalog(provider, signal);
       const allModels = providerCatalogModels(provider, catalog);
-      const servingAccountId = typeof runtime.getDefaultAccountId === "function" ? runtime.getDefaultAccountId(provider) : null;
+      let servingAccountId = typeof runtime.getDefaultAccountId === "function" ? runtime.getDefaultAccountId(provider) : null;
+      if (!servingAccountId && typeof runtime.snapshot === "function") {
+        const providerRow = runtime.snapshot()?.providers?.find((entry) => entry?.providerId === provider);
+        const accounts = Array.isArray(providerRow?.accounts) ? providerRow.accounts : [];
+        if (accounts.length === 1) servingAccountId = accounts[0]?.accountId ?? null;
+      }
       const enabled = runtime.getModelSelection?.(provider, servingAccountId);
       const reconciled = reconcileModelSelection(enabled, allModels);
       if (Array.isArray(reconciled)) {
@@ -3038,23 +3043,23 @@ function createDockyardLlmAdapter({
       }
       return allModels;
     },
-    async resolveModel(provider, model, signal) {
+    async resolveModel(provider, model2, signal) {
       await ensurePreparedForListing();
-      const fallback = resolveFallbackModelMetadata(provider, model);
+      const fallback = resolveFallbackModelMetadata(provider, model2);
       if (!providerHasConnectedAccount(runtime, provider)) return fallback;
       const cached = cachedProviderCatalog(provider);
       if (cached) {
-        return providerCatalogModels(provider, cached).find((entry) => entry.id === model) ?? fallback;
+        return providerCatalogModels(provider, cached).find((entry) => entry.id === model2) ?? fallback;
       }
       const catalog = await providerCatalog(provider, signal);
-      return providerCatalogModels(provider, catalog).find((entry) => entry.id === model) ?? fallback;
+      return providerCatalogModels(provider, catalog).find((entry) => entry.id === model2) ?? fallback;
     },
-    async prepareCall(provider, model, signal) {
+    async prepareCall(provider, model2, signal) {
       return {
         // DSH may call prepareCall immediately before generation. Do not make
         // that path wait for a cold provider catalog; listModels/resolveModel
         // remain the explicit, authoritative discovery APIs.
-        model: fastResolveModel(provider, model),
+        model: fastResolveModel(provider, model2),
         stream: (options = {}) => this.stream(
           signal && options.signal === void 0 ? { ...options, signal } : options
         )
@@ -3072,16 +3077,16 @@ function createDockyardLlmAdapter({
       }
       const catalog = cachedProviderCatalog(options.provider);
       if (!catalog) warmProviderCatalog(options.provider);
-      const model = catalog ? providerCatalogModels(options.provider, catalog).find((entry) => entry.id === options.model) : null;
-      if (requestHasImageInCurrentTurn(options) && Array.isArray(model?.inputModalities) && !model.inputModalities.includes("image") && options.provider !== "croli-free") {
+      const model2 = catalog ? providerCatalogModels(options.provider, catalog).find((entry) => entry.id === options.model) : null;
+      if (requestHasImageInCurrentTurn(options) && Array.isArray(model2?.inputModalities) && !model2.inputModalities.includes("image") && options.provider !== "croli-free") {
         throw unsupportedContentError(
-          `\u6A21\u578B ${model.name ?? model.id} \u7684\u5B9E\u65F6 provider catalog \u672A\u58F0\u660E\u56FE\u7247\u8F93\u5165\u80FD\u529B`
+          `\u6A21\u578B ${model2.name ?? model2.id} \u7684\u5B9E\u65F6 provider catalog \u672A\u58F0\u660E\u56FE\u7247\u8F93\u5165\u80FD\u529B`
         );
       }
-      const request = model ? {
+      const request = model2 ? {
         ...options,
-        ...model.context ? { modelContext: { ...model.context } } : {},
-        ...model.defaultMaxTokens !== void 0 ? { modelContext: { ...model.context ?? {}, maxTokens: model.defaultMaxTokens } } : {}
+        ...model2.context ? { modelContext: { ...model2.context } } : {},
+        ...model2.defaultMaxTokens !== void 0 ? { modelContext: { ...model2.context ?? {}, maxTokens: model2.defaultMaxTokens } } : {}
       } : { ...options };
       if (options.purpose === "compaction") {
         request.purpose = "compaction";
@@ -4672,9 +4677,9 @@ function reasoningFromThinkingLevelMap(thinkingLevelMap) {
   }));
   return efforts.length > 0 ? { efforts } : void 0;
 }
-function parseCodexReasoning(model) {
-  if (Array.isArray(model?.supported_reasoning_levels) && model.supported_reasoning_levels.length > 0) {
-    const efforts = model.supported_reasoning_levels.map((lvl) => {
+function parseCodexReasoning(model2) {
+  if (Array.isArray(model2?.supported_reasoning_levels) && model2.supported_reasoning_levels.length > 0) {
+    const efforts = model2.supported_reasoning_levels.map((lvl) => {
       const id = typeof lvl === "string" ? lvl : lvl.effort;
       const name2 = id.replace(/[-_]+/g, " ").replace(/\b\w/g, (character) => character.toUpperCase());
       const description = typeof lvl?.description === "string" ? lvl.description : void 0;
@@ -4684,21 +4689,21 @@ function parseCodexReasoning(model) {
         ...description ? { description } : {}
       };
     });
-    const defaultEffort = typeof model.default_reasoning_level === "string" ? model.default_reasoning_level : void 0;
+    const defaultEffort = typeof model2.default_reasoning_level === "string" ? model2.default_reasoning_level : void 0;
     return {
       efforts,
       ...defaultEffort && efforts.some((effort) => effort.id === defaultEffort) ? { defaultEffort } : {}
     };
   }
-  return reasoningFromThinkingLevelMap(model?.thinkingLevelMap);
+  return reasoningFromThinkingLevelMap(model2?.thinkingLevelMap);
 }
-function codexModelToDshCatalog(model) {
-  const id = model.slug ?? model.id;
-  const name2 = model.display_name ?? model.name ?? id;
-  const reasoning = parseCodexReasoning(model);
-  const input = Array.isArray(model.input_modalities) ? model.input_modalities : Array.isArray(model.input) ? model.input : void 0;
-  const contextWindow = Number.isInteger(model.context_window) ? model.context_window : Number.isInteger(model.contextWindow) ? model.contextWindow : void 0;
-  const maxTokens = Number.isInteger(model.max_output_tokens) ? Math.min(model.max_output_tokens, 16384) : Number.isInteger(model.maxTokens) ? Math.min(model.maxTokens, 16384) : 8192;
+function codexModelToDshCatalog(model2) {
+  const id = model2.slug ?? model2.id;
+  const name2 = model2.display_name ?? model2.name ?? id;
+  const reasoning = parseCodexReasoning(model2);
+  const input = Array.isArray(model2.input_modalities) ? model2.input_modalities : Array.isArray(model2.input) ? model2.input : void 0;
+  const contextWindow = Number.isInteger(model2.context_window) ? model2.context_window : Number.isInteger(model2.contextWindow) ? model2.contextWindow : void 0;
+  const maxTokens = Number.isInteger(model2.max_output_tokens) ? Math.min(model2.max_output_tokens, 16384) : Number.isInteger(model2.maxTokens) ? Math.min(model2.maxTokens, 16384) : 8192;
   return {
     id,
     name: name2,
@@ -5212,7 +5217,7 @@ function createCodexPiAiExecutor({
       max: "max",
       ultra: "ultra"
     };
-    const model = {
+    const model2 = {
       id: modelId,
       name: typeof catalogModel2?.name === "string" && catalogModel2.name.length > 0 ? catalogModel2.name : modelId,
       api: "openai-codex-responses",
@@ -5238,7 +5243,7 @@ function createCodexPiAiExecutor({
           })
         }
       },
-      models: [model],
+      models: [model2],
       api: openAICodexResponsesApi()
     });
     const profile = {
@@ -6564,9 +6569,9 @@ function oauthRecordFromObject(value, depth = 0) {
   }
   return null;
 }
-function readOfficialTokenFile(path2) {
+function readOfficialTokenFile(path4) {
   try {
-    const parsed = JSON.parse(readFileSync2(path2, "utf8"));
+    const parsed = JSON.parse(readFileSync2(path4, "utf8"));
     const record = oauthRecordFromObject(parsed);
     return record ? {
       ...record,
@@ -6751,8 +6756,8 @@ async function fetchAntigravityAvailableModels({
   }
   return modelsFromFetchAvailableModels(raw);
 }
-function antigravityModelTier(model) {
-  const id = typeof model?.id === "string" ? model.id : "";
+function antigravityModelTier(model2) {
+  const id = typeof model2?.id === "string" ? model2.id : "";
   const match = /^(.*)-(minimal|low|medium|high|xhigh|max)$/u.exec(id);
   if (!match || !match[1]) return null;
   return { familyId: match[1], tierId: match[2] };
@@ -6767,14 +6772,14 @@ function stripTierLabel(name2) {
 }
 function collapseAntigravityTierFamilies(models, { defaultModelId = null } = {}) {
   const rows = (Array.isArray(models) ? models : []).filter(
-    (model) => model && typeof model.id === "string" && model.id.length > 0
+    (model2) => model2 && typeof model2.id === "string" && model2.id.length > 0
   );
   const families = /* @__PURE__ */ new Map();
-  for (const model of rows) {
-    const tier = antigravityModelTier(model);
+  for (const model2 of rows) {
+    const tier = antigravityModelTier(model2);
     if (!tier) continue;
     const members = families.get(tier.familyId) ?? [];
-    members.push({ model, tierId: tier.tierId });
+    members.push({ model: model2, tierId: tier.tierId });
     families.set(tier.familyId, members);
   }
   const collapsed = /* @__PURE__ */ new Map();
@@ -6798,10 +6803,10 @@ function collapseAntigravityTierFamilies(models, { defaultModelId = null } = {})
   if (collapsed.size === 0) return rows;
   const result = [];
   const emitted = /* @__PURE__ */ new Set();
-  for (const model of rows) {
-    const tier = antigravityModelTier(model);
+  for (const model2 of rows) {
+    const tier = antigravityModelTier(model2);
     if (!tier || !collapsed.has(tier.familyId)) {
-      result.push(model);
+      result.push(model2);
       continue;
     }
     if (emitted.has(tier.familyId)) continue;
@@ -6817,18 +6822,18 @@ var ORCHESTRATOR_FAMILIES = Object.freeze([
 ]);
 var ORCHESTRATOR_EXECUTOR_FAMILY = "gemini-4-hydrogen";
 function familyHighTierId(models, family) {
-  const row = models.find((model) => typeof model?.id === "string" && model.id.startsWith(`${family}-`));
+  const row = models.find((model2) => typeof model2?.id === "string" && model2.id.startsWith(`${family}-`));
   if (!row) return null;
   if (row.id.endsWith("-high")) return row.id;
   const efforts = Array.isArray(row.reasoning?.efforts) ? row.reasoning.efforts : [];
   return efforts.some((effort) => effort?.id === "high") ? `${family}-high` : null;
 }
 function catalogFamilyRow(models, family) {
-  return models.find((model) => typeof model?.id === "string" && model.id.startsWith(`${family}-`)) ?? null;
+  return models.find((model2) => typeof model2?.id === "string" && model2.id.startsWith(`${family}-`)) ?? null;
 }
 function withAntigravityOrchestrators(models) {
   const rows = (Array.isArray(models) ? models : []).filter(
-    (model) => model && typeof model.id === "string" && model.id.length > 0
+    (model2) => model2 && typeof model2.id === "string" && model2.id.length > 0
   );
   const executor = familyHighTierId(rows, ORCHESTRATOR_EXECUTOR_FAMILY);
   if (!executor) return rows;
@@ -6836,7 +6841,7 @@ function withAntigravityOrchestrators(models) {
   for (const spec of ORCHESTRATOR_FAMILIES) {
     const planner = familyHighTierId(rows, spec.family);
     if (!planner) continue;
-    const existing = rows.find((model) => model.id === spec.id);
+    const existing = rows.find((model2) => model2.id === spec.id);
     if (existing) {
       existing.combo ??= { planner, executor };
       continue;
@@ -7056,8 +7061,8 @@ async function geminiParts(content, attachments, {
   }
   return parts;
 }
-function modelNeedsToolCallIds(model) {
-  return /claude/iu.test(String(model ?? ""));
+function modelNeedsToolCallIds(model2) {
+  return /claude/iu.test(String(model2 ?? ""));
 }
 function modelUsesTextToolHistory() {
   return true;
@@ -7083,8 +7088,8 @@ function createToolIdAllocator() {
     }
   };
 }
-function modelRequiresThoughtSignatures(model) {
-  const id = String(model ?? "").toLowerCase();
+function modelRequiresThoughtSignatures(model2) {
+  const id = String(model2 ?? "").toLowerCase();
   if (id === "gemini-2.5-flash") return false;
   return true;
 }
@@ -8277,7 +8282,7 @@ function parseAntigravityModelCatalog(output) {
   const rows = String(output).split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !/^fetching available models/i.test(line)).map((line) => {
     const [id, ...nameParts] = line.split("	");
     return { id, name: nameParts.join("	") || id };
-  }).filter((model) => model.id);
+  }).filter((model2) => model2.id);
   return withAntigravityOrchestrators(collapseAntigravityTierFamilies(rows));
 }
 function registryModels(value) {
@@ -8343,24 +8348,24 @@ async function writeAntigravityCatalogCache(filePath, cache) {
     });
   }
 }
-function registryMatch(model, registry) {
-  const candidates = registryModels(registry).filter((candidate2) => candidate2 && typeof candidate2.id === "string" && candidate2.id.length > 0).filter((candidate2) => model.id === candidate2.id || model.id.startsWith(`${candidate2.id}-`)).sort((left, right) => right.id.length - left.id.length);
-  const exact = candidates.find((candidate2) => candidate2.id === model.id);
+function registryMatch(model2, registry) {
+  const candidates = registryModels(registry).filter((candidate2) => candidate2 && typeof candidate2.id === "string" && candidate2.id.length > 0).filter((candidate2) => model2.id === candidate2.id || model2.id.startsWith(`${candidate2.id}-`)).sort((left, right) => right.id.length - left.id.length);
+  const exact = candidates.find((candidate2) => candidate2.id === model2.id);
   if (exact) return exact;
   const family = candidates[0];
-  if (!family || !model.reasoning?.efforts?.length) return null;
-  const suffix = model.id.slice(family.id.length + 1);
-  return model.reasoning.efforts.some((effort) => normalizeToken(effort.id) === normalizeToken(suffix)) ? family : null;
+  if (!family || !model2.reasoning?.efforts?.length) return null;
+  const suffix = model2.id.slice(family.id.length + 1);
+  return model2.reasoning.efforts.some((effort) => normalizeToken(effort.id) === normalizeToken(suffix)) ? family : null;
 }
 function enrichAntigravityModelCatalog(models, registry) {
-  return (Array.isArray(models) ? models : []).map((model) => {
-    const match = registryMatch(model, registry);
-    if (!match) return model;
-    const contextWindow = finiteNumber(model.contextWindow ?? match.contextWindow ?? match.context_window ?? match.context_length);
-    const maxTokens = finiteNumber(model.maxTokens ?? match.maxTokens ?? match.max_tokens ?? match.max_output_tokens);
-    const inputModalities = Array.isArray(model.inputModalities) ? model.inputModalities : Array.isArray(match.input) ? match.input : void 0;
+  return (Array.isArray(models) ? models : []).map((model2) => {
+    const match = registryMatch(model2, registry);
+    if (!match) return model2;
+    const contextWindow = finiteNumber(model2.contextWindow ?? match.contextWindow ?? match.context_window ?? match.context_length);
+    const maxTokens = finiteNumber(model2.maxTokens ?? match.maxTokens ?? match.max_tokens ?? match.max_output_tokens);
+    const inputModalities = Array.isArray(model2.inputModalities) ? model2.inputModalities : Array.isArray(match.input) ? match.input : void 0;
     return {
-      ...model,
+      ...model2,
       ...Number.isInteger(contextWindow) ? { contextWindow } : {},
       ...Number.isInteger(maxTokens) ? { maxTokens } : {},
       ...inputModalities?.length ? { inputModalities: [...inputModalities] } : {}
@@ -8471,11 +8476,11 @@ function createAntigravityCatalogLoader({
         const liveModels = parseAntigravityModelCatalog(result.output);
         const models = enrichAntigravityModelCatalog(
           liveModels,
-          mergedAntigravityRegistry(registry, liveModels.map((model) => model.id))
+          mergedAntigravityRegistry(registry, liveModels.map((model2) => model2.id))
         );
-        const enriched = models.some((model, index) => {
+        const enriched = models.some((model2, index) => {
           const original = liveModels[index];
-          return model.contextWindow !== original?.contextWindow || model.maxTokens !== original?.maxTokens;
+          return model2.contextWindow !== original?.contextWindow || model2.maxTokens !== original?.maxTokens;
         });
         const value = {
           models,
@@ -8557,22 +8562,22 @@ function createAntigravityCatalogLoader({
   };
   return loadCatalog;
 }
-function familyPrefixForModel(model) {
-  const defaultEffort = model?.reasoning?.defaultEffort;
+function familyPrefixForModel(model2) {
+  const defaultEffort = model2?.reasoning?.defaultEffort;
   if (typeof defaultEffort !== "string" || defaultEffort.length === 0) return null;
   const suffix = `-${defaultEffort}`;
-  return model.id.endsWith(suffix) ? model.id.slice(0, -suffix.length) : null;
+  return model2.id.endsWith(suffix) ? model2.id.slice(0, -suffix.length) : null;
 }
-async function resolveAntigravityInvocationModel({ catalogLoader, model, reasoningEffort } = {}) {
-  if (typeof model !== "string" || typeof reasoningEffort !== "string" || !catalogLoader) {
-    return { model, reasoningEffort };
+async function resolveAntigravityInvocationModel({ catalogLoader, model: model2, reasoningEffort } = {}) {
+  if (typeof model2 !== "string" || typeof reasoningEffort !== "string" || !catalogLoader) {
+    return { model: model2, reasoningEffort };
   }
   try {
     const catalog = await catalogLoader();
     const models = Array.isArray(catalog?.models) ? catalog.models : [];
-    const selected = models.find((candidate2) => candidate2?.id === model);
+    const selected = models.find((candidate2) => candidate2?.id === model2);
     const prefix = familyPrefixForModel(selected);
-    if (!selected || !prefix) return { model, reasoningEffort };
+    if (!selected || !prefix) return { model: model2, reasoningEffort };
     const declaredTier = (selected.reasoning?.efforts ?? []).some(
       (effort) => effort?.id === reasoningEffort
     );
@@ -8583,10 +8588,10 @@ async function resolveAntigravityInvocationModel({ catalogLoader, model, reasoni
     const target = models.find((candidate2) => {
       return candidate2?.id?.startsWith(`${prefix}-`) && candidate2.reasoning?.defaultEffort === reasoningEffort;
     });
-    if (!target) return { model, reasoningEffort };
+    if (!target) return { model: model2, reasoningEffort };
     return { model: target.id, reasoningEffort: void 0 };
   } catch {
-    return { model, reasoningEffort };
+    return { model: model2, reasoningEffort };
   }
 }
 async function resolveAntigravityNativeInvocationModel(options = {}) {
@@ -10085,20 +10090,20 @@ function normalizeReasoning(info) {
 function parseGrokModelCatalog(output = "", cache = null) {
   const discovered = [...String(output).matchAll(/^\s*[*-]\s+(\S+)(?:\s+\(([^)]+)\))?/gm)].map((match) => ({ id: match[1], name: match[2] ?? match[1] }));
   const cached = new Map(cacheEntries(cache).map(([id, value]) => [id, value?.info ?? value ?? {}]));
-  const ids = [.../* @__PURE__ */ new Set([...discovered.map((model) => model.id), ...cached.keys()])];
+  const ids = [.../* @__PURE__ */ new Set([...discovered.map((model2) => model2.id), ...cached.keys()])];
   return ids.map((id) => {
-    const fromOutput = discovered.find((model2) => model2.id === id);
+    const fromOutput = discovered.find((model3) => model3.id === id);
     const info = cached.get(id) ?? {};
     const outputName = fromOutput?.name === "default" ? null : fromOutput?.name;
-    const model = { id, name: firstString2(info.name, info.model, outputName, id) };
+    const model2 = { id, name: firstString2(info.name, info.model, outputName, id) };
     const reasoning = normalizeReasoning(info);
-    if (reasoning) model.reasoning = reasoning;
+    if (reasoning) model2.reasoning = reasoning;
     const contextWindow = finiteNumber(info.context_window ?? info.contextWindow);
     const maxTokens = finiteNumber(info.max_completion_tokens ?? info.maxTokens);
-    if (Number.isInteger(contextWindow)) model.contextWindow = contextWindow;
-    if (Number.isInteger(maxTokens)) model.maxTokens = Math.min(maxTokens, 16384);
-    if (Array.isArray(info.input) && info.input.length > 0) model.inputModalities = [...info.input];
-    return model;
+    if (Number.isInteger(contextWindow)) model2.contextWindow = contextWindow;
+    if (Number.isInteger(maxTokens)) model2.maxTokens = Math.min(maxTokens, 16384);
+    if (Array.isArray(info.input) && info.input.length > 0) model2.inputModalities = [...info.input];
+    return model2;
   });
 }
 function finiteValue(value) {
@@ -11572,9 +11577,9 @@ var DEFAULT_ENDPOINT3 = "https://api.anthropic.com/v1/messages";
 function firstString4(...values) {
   return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
 }
-async function readJson(path2) {
+async function readJson(path4) {
   try {
-    return JSON.parse(await readFile6(path2, "utf8"));
+    return JSON.parse(await readFile6(path4, "utf8"));
   } catch {
     return null;
   }
@@ -11602,11 +11607,11 @@ function claudeOAuthCredentialFromJson(value) {
   };
 }
 async function readClaudeOAuthCredential({ home = homedir7() } = {}) {
-  for (const path2 of [
+  for (const path4 of [
     join10(home, ".claude", ".credentials.json"),
     join10(home, ".opencodex", "claude_desktop_auth.json")
   ]) {
-    const credential = claudeOAuthCredentialFromJson(await readJson(path2));
+    const credential = claudeOAuthCredentialFromJson(await readJson(path4));
     if (credential) return credential;
   }
   return null;
@@ -11624,11 +11629,11 @@ async function resolveClaudeAccessToken({
   if (apiKey) return { token: apiKey, kind: "apiKey" };
   const envToken = firstString4(env.CLAUDE_CODE_OAUTH_TOKEN, env.ANTHROPIC_AUTH_TOKEN);
   if (envToken) return { token: envToken, kind: "oauth" };
-  for (const path2 of [
+  for (const path4 of [
     join10(home, ".claude", ".credentials.json"),
     join10(home, ".opencodex", "claude_desktop_auth.json")
   ]) {
-    const found = oauthTokenFromJson(await readJson(path2));
+    const found = oauthTokenFromJson(await readJson(path4));
     if (found) return found;
   }
   return null;
@@ -12112,16 +12117,16 @@ function summarizeClaudeCandidate(candidate2) {
     diagnostic: candidate2.diagnostic ?? null
   };
 }
-function catalogModel(model) {
-  const reasoning = model?.thinkingLevelMap && typeof model.thinkingLevelMap === "object" ? {
-    efforts: Object.keys(model.thinkingLevelMap).filter((id) => id !== "off").map((id) => ({ id, name: id.replace(/[-_]+/g, " ").replace(/\b\w/g, (value) => value.toUpperCase()) }))
-  } : model?.reasoning && typeof model.reasoning === "object" ? model.reasoning : void 0;
+function catalogModel(model2) {
+  const reasoning = model2?.thinkingLevelMap && typeof model2.thinkingLevelMap === "object" ? {
+    efforts: Object.keys(model2.thinkingLevelMap).filter((id) => id !== "off").map((id) => ({ id, name: id.replace(/[-_]+/g, " ").replace(/\b\w/g, (value) => value.toUpperCase()) }))
+  } : model2?.reasoning && typeof model2.reasoning === "object" ? model2.reasoning : void 0;
   return {
-    id: model.id,
-    name: model.name ?? model.id,
-    ...Array.isArray(model.input) ? { inputModalities: [...model.input] } : {},
-    ...Number.isInteger(model.contextWindow) ? { contextWindow: model.contextWindow } : {},
-    ...Number.isInteger(model.maxTokens) ? { maxTokens: model.maxTokens } : {},
+    id: model2.id,
+    name: model2.name ?? model2.id,
+    ...Array.isArray(model2.input) ? { inputModalities: [...model2.input] } : {},
+    ...Number.isInteger(model2.contextWindow) ? { contextWindow: model2.contextWindow } : {},
+    ...Number.isInteger(model2.maxTokens) ? { maxTokens: model2.maxTokens } : {},
     ...reasoning ? { reasoning } : {}
   };
 }
@@ -12135,20 +12140,20 @@ function createClaudeCatalogLoader({ registryLoader = null } = {}) {
     const modelsById = /* @__PURE__ */ new Map();
     for (const rawModel of rows) {
       if (!isClaudeRow(rawModel)) continue;
-      const model = catalogModel(rawModel);
-      if (typeof model.id !== "string" || model.id.length === 0) continue;
-      const previous = modelsById.get(model.id);
+      const model2 = catalogModel(rawModel);
+      if (typeof model2.id !== "string" || model2.id.length === 0) continue;
+      const previous = modelsById.get(model2.id);
       if (!previous) {
-        modelsById.set(model.id, model);
+        modelsById.set(model2.id, model2);
         continue;
       }
-      modelsById.set(model.id, {
+      modelsById.set(model2.id, {
         ...previous,
-        ...previous.name === model.id && model.name !== model.id ? { name: model.name } : {},
-        ...previous.inputModalities === void 0 && model.inputModalities !== void 0 ? { inputModalities: [...model.inputModalities] } : {},
-        ...previous.contextWindow === void 0 && model.contextWindow !== void 0 ? { contextWindow: model.contextWindow } : {},
-        ...previous.maxTokens === void 0 && model.maxTokens !== void 0 ? { maxTokens: model.maxTokens } : {},
-        ...previous.reasoning === void 0 && model.reasoning !== void 0 ? { reasoning: model.reasoning } : {}
+        ...previous.name === model2.id && model2.name !== model2.id ? { name: model2.name } : {},
+        ...previous.inputModalities === void 0 && model2.inputModalities !== void 0 ? { inputModalities: [...model2.inputModalities] } : {},
+        ...previous.contextWindow === void 0 && model2.contextWindow !== void 0 ? { contextWindow: model2.contextWindow } : {},
+        ...previous.maxTokens === void 0 && model2.maxTokens !== void 0 ? { maxTokens: model2.maxTokens } : {},
+        ...previous.reasoning === void 0 && model2.reasoning !== void 0 ? { reasoning: model2.reasoning } : {}
       });
     }
     const models = [...modelsById.values()];
@@ -12785,12 +12790,12 @@ function encodeRequestContext(timeZone = "UTC") {
   const requestContext = bytesField(4, env);
   return bytesField(2, requestContext);
 }
-function encodeModelDetails(model) {
+function encodeModelDetails(model2) {
   return concatBytes([
-    stringField(1, model),
-    stringField(3, model),
-    stringField(4, model),
-    stringField(5, model)
+    stringField(1, model2),
+    stringField(3, model2),
+    stringField(4, model2),
+    stringField(5, model2)
   ]);
 }
 function encodeMcpTools(tools) {
@@ -12813,7 +12818,7 @@ function encodeMcpTools(tools) {
 }
 function encodeAgentRunRequest({
   messages,
-  model,
+  model: model2,
   requestId = randomUUID7(),
   conversationId = requestId,
   tools = [],
@@ -12838,7 +12843,7 @@ ${latestUserText}` : latestUserText;
   const run = concatBytes([
     bytesField(1, encodeConversationState(normalized, blobStore, requestId)),
     bytesField(2, action),
-    bytesField(3, encodeModelDetails(String(model ?? ""))),
+    bytesField(3, encodeModelDetails(String(model2 ?? ""))),
     bytesField(4, encodeMcpTools(tools)),
     stringField(5, conversationId)
   ]);
@@ -12866,8 +12871,8 @@ function cursorFrameMetadata(message, flags = null) {
   const visit = (value, prefix = [], depth = 0) => {
     if (depth > 4 || fieldPaths.length >= 64) return;
     for (const field of decodeProtoFields(value).slice(0, 32)) {
-      const path2 = [...prefix, field.field].join(".");
-      fieldPaths.push({ path: path2, wireType: field.wireType, byteLength: field.value instanceof Uint8Array ? field.value.byteLength : null });
+      const path4 = [...prefix, field.field].join(".");
+      fieldPaths.push({ path: path4, wireType: field.wireType, byteLength: field.value instanceof Uint8Array ? field.value.byteLength : null });
       if (field.wireType === 2) visit(field.value, [...prefix, field.field], depth + 1);
       if (fieldPaths.length >= 64) return;
     }
@@ -13221,8 +13226,8 @@ function streamCursor({
   return (async function* cursorStream() {
     const requestId = firstString7(request.requestId, context.requestId, randomUUID8());
     const conversationId = firstString7(request.sessionId, context.sessionId, requestId);
-    const model = firstString7(request.model);
-    if (!model) throw nativeProviderError(PROVIDER_ID8, "Cursor model is missing");
+    const model2 = firstString7(request.model);
+    if (!model2) throw nativeProviderError(PROVIDER_ID8, "Cursor model is missing");
     const timeZone = (() => {
       try {
         return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -13232,7 +13237,7 @@ function streamCursor({
     })();
     const encoded = encodeAgentRunRequest({
       messages: request.messages,
-      model,
+      model: model2,
       requestId,
       conversationId,
       // Cursor's AgentService uses its own native tool/exec protocol. Keep
@@ -14668,10 +14673,10 @@ async function ensureOpencodeServer(cliPath) {
   });
   return serverStarting;
 }
-async function opencodeServerRequest(server, method, path2, body, { signal, fetchImpl = fetch } = {}) {
+async function opencodeServerRequest(server, method, path4, body, { signal, fetchImpl = fetch } = {}) {
   let response;
   try {
-    response = await fetchImpl(`${server.url}${path2}`, {
+    response = await fetchImpl(`${server.url}${path4}`, {
       method,
       headers: {
         Authorization: opencodeServerAuth(server.password),
@@ -14688,7 +14693,7 @@ async function opencodeServerRequest(server, method, path2, body, { signal, fetc
     const details = await response.text().catch(() => "");
     throw nativeProviderError(
       PROVIDER_ID10,
-      `OpenCode \u672C\u5730\u670D\u52A1\u8BF7\u6C42\u5931\u8D25 (${method} ${path2}): ${response.status}${details ? ` ${details.slice(0, 500)}` : ""}`
+      `OpenCode \u672C\u5730\u670D\u52A1\u8BF7\u6C42\u5931\u8D25 (${method} ${path4}): ${response.status}${details ? ` ${details.slice(0, 500)}` : ""}`
     );
   }
   if (response.status === 204) return null;
@@ -14828,7 +14833,7 @@ function isPermissionRequestEvent(type, data, sessionId) {
 }
 async function* runViaOpencodeServer({ server, request, signal, fetchImpl, timeoutMs = 6e4 }) {
   const prompt = promptFromRequest(request);
-  const model = opencodeServerModel(request);
+  const model2 = opencodeServerModel(request);
   const controller = new AbortController();
   let sessionId = null;
   let stream = null;
@@ -14861,7 +14866,7 @@ async function* runViaOpencodeServer({ server, request, signal, fetchImpl, timeo
       "POST",
       "/api/session",
       {
-        ...model ? { model } : {},
+        ...model2 ? { model: model2 } : {},
         location: { directory: process.cwd() }
       },
       { signal: controller.signal, fetchImpl }
@@ -15055,9 +15060,9 @@ function createOpencodeNativeExecutor({
       const isCompaction = request.purpose === "compaction";
       const thinkingDisabled = isCompaction || request.thinking === false;
       const effort = thinkingDisabled ? null : request.reasoningEffort ?? request.reasoning_effort;
-      const model = effort && effort !== "medium" ? `${baseModel}#${effort}` : baseModel;
+      const model2 = effort && effort !== "medium" ? `${baseModel}#${effort}` : baseModel;
       const prompt = promptFromRequest(request);
-      const args = ["run", "--model", model];
+      const args = ["run", "--model", model2];
       if (!thinkingDisabled) {
         args.push("--thinking");
       }
@@ -15506,7 +15511,7 @@ var BUILTIN_OPENCODE_FREE_MODELS = Object.freeze([
     contextWindow: 1048576,
     maxTokens: 16384
   }
-].map((model) => ({ ...model, free: true })));
+].map((model2) => ({ ...model2, free: true })));
 function summarizeOpencodeCandidate(candidate2) {
   return candidate2?.displayName ?? candidate2?.email ?? candidate2?.accountId ?? "OpenCode Free";
 }
@@ -15571,16 +15576,16 @@ function reasoningFromZenCapabilities(capabilities) {
   };
 }
 function withVerifiedVariants(models) {
-  return models.map((model) => {
-    if (model.reasoning?.efforts?.length) return model;
-    if (!Object.hasOwn(OPENCODE_VERIFIED_VARIANTS, model.id)) return model;
-    const variants = OPENCODE_VERIFIED_VARIANTS[model.id];
+  return models.map((model2) => {
+    if (model2.reasoning?.efforts?.length) return model2;
+    if (!Object.hasOwn(OPENCODE_VERIFIED_VARIANTS, model2.id)) return model2;
+    const variants = OPENCODE_VERIFIED_VARIANTS[model2.id];
     if (variants.length === 0) {
-      const { reasoning: _drop, ...rest } = model;
+      const { reasoning: _drop, ...rest } = model2;
       return rest;
     }
     const efforts = variants.map((id) => ({ id, name: id.charAt(0).toUpperCase() + id.slice(1) }));
-    return { ...model, reasoning: { efforts, defaultEffort: variants.at(-1) } };
+    return { ...model2, reasoning: { efforts, defaultEffort: variants.at(-1) } };
   });
 }
 function parseOpencodeCatalog(data, { registry = [], installedIds = null } = {}) {
@@ -15633,7 +15638,7 @@ function parseOpencodeCatalog(data, { registry = [], installedIds = null } = {})
   const cliOpencodeIds = Array.isArray(installedIds) ? installedIds.filter((id) => typeof id === "string" && id && !id.includes("/")) : [];
   const hasCliFilter = cliOpencodeIds.length > 0;
   const cliSet = hasCliFilter ? new Set(cliOpencodeIds) : null;
-  let filtered = hasCliFilter ? result.filter((model) => !model.free || cliSet.has(model.id)) : result;
+  let filtered = hasCliFilter ? result.filter((model2) => !model2.free || cliSet.has(model2.id)) : result;
   if (hasCliFilter) {
     const presentIds = new Set(filtered.map((m) => m.id));
     for (const id of cliOpencodeIds) {
@@ -15658,7 +15663,7 @@ function parseOpencodeCatalog(data, { registry = [], installedIds = null } = {})
 function freeTierCatalog(catalog) {
   if (String(process.env.DOCKYARD_OPENCODE_ALL_MODELS ?? "") === "1") return catalog;
   const models = Array.isArray(catalog?.models) ? catalog.models : [];
-  const free = models.filter((model) => model?.free === true);
+  const free = models.filter((model2) => model2?.free === true);
   return { ...catalog, models: free.length > 0 ? free : models };
 }
 function createOpencodeCatalogLoader({
@@ -19892,7 +19897,7 @@ function newTraeDeviceKeyPair() {
 }
 function signTraeDeviceProof({
   method = "POST",
-  path: path2 = "/trae/api/v3/oauth/ExchangeToken",
+  path: path4 = "/trae/api/v3/oauth/ExchangeToken",
   clientId,
   refreshToken,
   privateKeyPEM,
@@ -19901,7 +19906,7 @@ function signTraeDeviceProof({
 } = {}) {
   const ts = timestamp ?? Math.floor(Date.now() / 1e3);
   const n = nonce ?? randomBytes6(16).toString("hex");
-  const payload = [method, path2, String(clientId ?? ""), String(refreshToken ?? ""), String(ts), n].join("\n");
+  const payload = [method, path4, String(clientId ?? ""), String(refreshToken ?? ""), String(ts), n].join("\n");
   const signature = sign("sha256", Buffer.from(payload), privateKeyPEM).toString("base64");
   return { Signature: signature, Timestamp: ts, Nonce: n };
 }
@@ -20332,8 +20337,8 @@ function traeTools(tools) {
   }
   return mapped.length > 0 ? mapped : void 0;
 }
-function traeChatBody(request = {}, { site = TRAE_CN_SITE, model } = {}) {
-  const chosen = model ?? request.model ?? TRAE_CN_MODELS[0].id;
+function traeChatBody(request = {}, { site = TRAE_CN_SITE, model: model2 } = {}) {
+  const chosen = model2 ?? request.model ?? TRAE_CN_MODELS[0].id;
   const body = {
     messages: traeMessages(request),
     function: TRAE_CN_CHAT_FUNCTION,
@@ -20633,17 +20638,17 @@ async function readTraeModelRoster({ credential, site = TRAE_CN_SITE, fetchImpl 
   const groups = data?.data?.list ?? [];
   const roster = /* @__PURE__ */ new Map();
   for (const group of groups) {
-    for (const model of group?.models ?? []) {
-      if (!model?.name) continue;
-      const features = parseTraeFeatures(model.features);
-      const dev = Number(model.context_window_tokens?.dev) || 0;
-      const max = Number(model.context_window_tokens?.max) || 0;
+    for (const model2 of group?.models ?? []) {
+      if (!model2?.name) continue;
+      const features = parseTraeFeatures(model2.features);
+      const dev = Number(model2.context_window_tokens?.dev) || 0;
+      const max = Number(model2.context_window_tokens?.max) || 0;
       const contextWindow = Math.max(dev, max);
-      roster.set(String(model.name).toLowerCase(), {
-        id: String(model.name),
-        name: model.display_name ?? String(model.name),
+      roster.set(String(model2.name).toLowerCase(), {
+        id: String(model2.name),
+        name: model2.display_name ?? String(model2.name),
         ...contextWindow > 0 ? { contextWindow } : {},
-        multimodal: model.multimodal === true,
+        multimodal: model2.multimodal === true,
         reasoning: features.reasoning?.enable !== false,
         ...Number(features.consumption_rate?.data?.rate) > 0 ? { creditRate: Number(features.consumption_rate.data.rate) } : {}
       });
@@ -20661,8 +20666,8 @@ function parseTraeFeatures(value) {
   }
 }
 async function claimTraeDailyCredits({ credential, site = TRAE_CN_SITE, fetchImpl = fetch, timeoutMs = 15e3 } = {}) {
-  const call = async (path2) => {
-    const response = await fetchImpl(`${site.authHost}${path2}`, {
+  const call = async (path4) => {
+    const response = await fetchImpl(`${site.authHost}${path4}`, {
       method: "POST",
       headers: traeHeaders(credential, { site, extra: { Accept: "application/json" } }),
       body: JSON.stringify({}),
@@ -20703,26 +20708,26 @@ function summarizeTraeCnCandidate(candidate2) {
 }
 function parseTraeCnCatalog(models = TRAE_CN_MODELS) {
   return {
-    models: models.map((model) => ({
-      id: model.id,
-      name: model.name ?? model.id,
-      ...model.contextWindow ? { contextWindow: model.contextWindow } : {},
-      ...model.maxTokens ? { maxTokens: model.maxTokens } : {},
-      ...model.reasoning ? { reasoning: model.reasoning } : {},
-      inputModalities: model.inputModalities ?? ["text"]
+    models: models.map((model2) => ({
+      id: model2.id,
+      name: model2.name ?? model2.id,
+      ...model2.contextWindow ? { contextWindow: model2.contextWindow } : {},
+      ...model2.maxTokens ? { maxTokens: model2.maxTokens } : {},
+      ...model2.reasoning ? { reasoning: model2.reasoning } : {},
+      inputModalities: model2.inputModalities ?? ["text"]
     }))
   };
 }
 function mergeTraeCnRoster(models, roster) {
   if (!roster || roster.size === 0) return models;
-  return models.map((model) => {
-    const live = roster.get(String(model.id).toLowerCase());
-    if (!live) return model;
+  return models.map((model2) => {
+    const live = roster.get(String(model2.id).toLowerCase());
+    if (!live) return model2;
     const creditRate = live.creditRate && live.creditRate !== 1 ? ` (x${live.creditRate})` : "";
     const merged = {
-      ...model,
-      name: `${live.name ?? model.name}${creditRate}`,
-      contextWindow: live.contextWindow ?? model.contextWindow,
+      ...model2,
+      name: `${live.name ?? model2.name}${creditRate}`,
+      contextWindow: live.contextWindow ?? model2.contextWindow,
       inputModalities: live.multimodal ? ["text", "image"] : ["text"]
     };
     if (live.reasoning === false) delete merged.reasoning;
@@ -21589,7 +21594,7 @@ function maskApiKey4(apiKey) {
 }
 function parseAgentRouterCatalog(data) {
   const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-  const builtinById = new Map(BUILTIN_AGENTROUTER_MODELS.map((model) => [model.id, model]));
+  const builtinById = new Map(BUILTIN_AGENTROUTER_MODELS.map((model2) => [model2.id, model2]));
   const models = [];
   const seen = /* @__PURE__ */ new Set();
   for (const item of list) {
@@ -21647,7 +21652,7 @@ function createAgentRouterCatalogLoader({
       }
     }
     cached = {
-      models: BUILTIN_AGENTROUTER_MODELS.map((model) => ({ ...model })),
+      models: BUILTIN_AGENTROUTER_MODELS.map((model2) => ({ ...model2 })),
       source: "agentrouter_builtin_catalog",
       ...token ? {} : { diagnostics: ["\u5C1A\u672A\u914D\u7F6E API Key\uFF0C\u4EE5\u4E0B\u4E3A\u9ED8\u8BA4\u6A21\u578B\uFF1B\u6DFB\u52A0\u8D26\u53F7\u540E\u53EF\u8BFB\u53D6\u5B9E\u65F6\u76EE\u5F55"] }
     };
@@ -21822,12 +21827,2326 @@ function createAgentRouterModule({ driver = {} } = {}) {
   });
 }
 
+// modules/provider-minimax/src/driver.mjs
+import os3 from "node:os";
+import path2 from "node:path";
+import { createHash as createHash14 } from "node:crypto";
+import { existsSync as existsSync8, readFileSync as readFileSync7 } from "node:fs";
+
+// modules/provider-minimax/src/native-transport.mjs
+var PROVIDER_ID21 = "minimax";
+var DEFAULT_MINIMAX_CHAT_ENDPOINT = "https://api.minimaxi.com/v1/chat/completions";
+var DEFAULT_MINIMAX_MODELS_ENDPOINT = "https://api.minimaxi.com/v1/models";
+var DEFAULT_MINIMAX_QUOTA_ENDPOINT = "https://api.minimaxi.com/v1/token_plan/remains";
+var MINIMAX_REASONING_EFFORTS = /* @__PURE__ */ new Set(["minimal", "low", "medium", "high", "xhigh", "max"]);
+function firstString13(...values) {
+  return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
+}
+function toolCallPart5(part) {
+  const type = String(part?.type ?? "").toLowerCase().replace(/[_-]/g, "");
+  return type === "toolcall" || type === "functioncall" || type === "tooluse" ? part : null;
+}
+async function openAiContent5(content, attachments) {
+  const values = Array.isArray(content) ? content : [content];
+  const blocks = [];
+  for (const part of values) {
+    if (typeof part === "string") {
+      if (part) blocks.push({ type: "text", text: part });
+      continue;
+    }
+    if (!part || typeof part !== "object") continue;
+    if (part.type === "image") {
+      const image = await resolveImageData(part, attachments);
+      if (!image) throw nativeProviderError(PROVIDER_ID21, "image attachment could not be resolved");
+      blocks.push({ type: "image_url", image_url: { url: `data:${image.mediaType};base64,${image.data}` } });
+      continue;
+    }
+    if (part.type === "tool-result" || part.type === "tool_result") {
+      blocks.push({
+        type: "text",
+        text: `[Tool Result ${part.toolCallId ?? part.id ?? ""}]
+${textFromContent(part.content ?? part.output ?? part.result ?? part.text)}`
+      });
+      continue;
+    }
+    if (toolCallPart5(part)) continue;
+    const text3 = textFromContent(part);
+    if (text3) blocks.push({ type: "text", text: text3 });
+  }
+  return blocks;
+}
+async function buildMinimaxMessages(request, attachments) {
+  const result = [];
+  if (typeof request.system === "string" && request.system.length > 0) {
+    result.push({ role: "system", content: request.system });
+  }
+  for (const message of Array.isArray(request.messages) ? request.messages : []) {
+    const role = message?.role === "assistant" ? "assistant" : message?.role === "tool" ? "tool" : "user";
+    if (role === "tool") {
+      result.push({
+        role: "tool",
+        tool_call_id: sanitizeToolCallId(firstString13(message.toolCallId, message.tool_call_id, message.id, "tool-result")),
+        content: textFromContent(message.content ?? message.text ?? message.output ?? message.result)
+      });
+      continue;
+    }
+    const content = await openAiContent5(message?.content ?? message?.text, attachments);
+    const calls = (Array.isArray(message?.content) ? message.content : [message?.content]).map(toolCallPart5).filter(Boolean).map((call, index) => ({
+      id: sanitizeToolCallId(firstString13(call.id, call.toolCallId, call.tool_call_id, `tool-${index}`)),
+      type: "function",
+      function: {
+        name: firstString13(call.name, call.function?.name, "tool"),
+        arguments: typeof (call.arguments ?? call.function?.arguments) === "string" ? call.arguments ?? call.function.arguments : JSON.stringify(call.arguments ?? call.input ?? call.function?.arguments ?? {})
+      }
+    }));
+    const value = {
+      role,
+      content: content.length === 0 ? "" : content.length === 1 && content[0].type === "text" ? content[0].text : content
+    };
+    if (role === "assistant" && calls.length > 0) value.tool_calls = calls;
+    result.push(value);
+  }
+  if (!result.some((message) => message.role === "user")) result.push({ role: "user", content: "Continue the conversation." });
+  return result;
+}
+function buildMinimaxTools(tools) {
+  if (!Array.isArray(tools)) return void 0;
+  const result = tools.map((tool) => ({
+    type: "function",
+    function: {
+      name: tool?.name ?? tool?.function?.name ?? "tool",
+      ...tool?.description ? { description: String(tool.description) } : {},
+      parameters: tool?.parameters ?? tool?.input_schema ?? tool?.function?.parameters ?? { type: "object" }
+    }
+  }));
+  return result.length > 0 ? result : void 0;
+}
+async function buildMinimaxRequest(request = {}, context = {}) {
+  const body = {
+    model: request.model,
+    messages: await buildMinimaxMessages(request, context.attachments),
+    stream: true,
+    stream_options: { include_usage: true }
+  };
+  if (request.temperature !== void 0) body.temperature = request.temperature;
+  const maxTokens = request.maxTokens ?? request.modelContext?.maxTokens;
+  if (Number.isInteger(maxTokens) && maxTokens > 0) body.max_tokens = maxTokens;
+  const tools = buildMinimaxTools(request.tools);
+  if (tools) body.tools = tools;
+  const effort = typeof request.reasoningEffort === "string" ? request.reasoningEffort.trim().toLowerCase() : typeof request.reasoning_effort === "string" ? request.reasoning_effort.trim().toLowerCase() : "";
+  const thinkingDisabled = request.thinking === false || effort === "off" || effort === "none" || effort === "disabled";
+  if (thinkingDisabled) {
+    body.thinking = { type: "disabled" };
+  } else if (MINIMAX_REASONING_EFFORTS.has(effort)) {
+    body.reasoning_effort = effort;
+  }
+  return body;
+}
+function baseResponseError(payload) {
+  const status = Number(payload?.base_resp?.status_code ?? 0);
+  if (!Number.isFinite(status) || status === 0) return null;
+  return nativeProviderError(PROVIDER_ID21, payload.base_resp.status_msg ?? "MiniMax returned an error", {
+    code: payload.base_resp.status_code,
+    body: payload
+  });
+}
+async function* streamMinimaxResponse(response) {
+  let nextIndex = 0;
+  let reasoning = null;
+  let text3 = null;
+  const tools = /* @__PURE__ */ new Map();
+  let usage = null;
+  let stopReason = null;
+  let terminated = false;
+  function* closeReasoning() {
+    if (!reasoning) return;
+    yield { type: "block-end", index: reasoning.index, block: { type: "reasoning", text: reasoning.text } };
+    reasoning = null;
+  }
+  function* closeText() {
+    if (!text3) return;
+    yield { type: "block-end", index: text3.index, block: { type: "text", text: text3.text } };
+    text3 = null;
+  }
+  for await (const event of readSseEvents(response)) {
+    if (event?.parseError) throw nativeProviderError(PROVIDER_ID21, "MiniMax SSE \u6570\u636E\u65E0\u6CD5\u89E3\u6790", { code: "SSE_PROTOCOL_ERROR" });
+    if (event?.done) {
+      terminated = true;
+      continue;
+    }
+    const payload = event?.data;
+    if (!payload || typeof payload !== "object") continue;
+    if (payload.error) {
+      throw nativeProviderError(PROVIDER_ID21, payload.error.message ?? "MiniMax returned an error", {
+        status: payload.error.code ?? payload.error.status,
+        body: payload.error
+      });
+    }
+    const baseError = baseResponseError(payload);
+    if (baseError) throw baseError;
+    usage = normalizeUsage(payload.usage) ?? usage;
+    const choice = payload.choices?.[0];
+    if (!choice) continue;
+    if (typeof choice.finish_reason === "string" && choice.finish_reason.trim()) {
+      stopReason = choice.finish_reason;
+      terminated = true;
+    }
+    const delta = choice.delta ?? {};
+    const reasoningDelta = delta.reasoning_content ?? delta.reasoningContent;
+    if (typeof reasoningDelta === "string" && reasoningDelta.length > 0) {
+      yield* closeText();
+      if (!reasoning) {
+        reasoning = { index: nextIndex++, text: "" };
+        yield { type: "block-start", index: reasoning.index, blockType: "reasoning" };
+      }
+      reasoning.text += reasoningDelta;
+      yield { type: "reasoning-delta", index: reasoning.index, text: reasoningDelta };
+    }
+    const content = typeof delta.content === "string" ? delta.content : textFromContent(delta.content);
+    if (content) {
+      yield* closeReasoning();
+      if (!text3) {
+        text3 = { index: nextIndex++, text: "" };
+        yield { type: "block-start", index: text3.index, blockType: "text" };
+      }
+      text3.text += content;
+      yield { type: "text-delta", index: text3.index, text: content };
+    }
+    for (const call of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+      const key = Number.isInteger(call.index) ? call.index : tools.size;
+      if (!tools.has(key)) {
+        yield* closeReasoning();
+        yield* closeText();
+        const state2 = {
+          index: nextIndex++,
+          id: firstString13(call.id, call.toolCallId, `tool-${key}`),
+          name: firstString13(call.function?.name, call.name, "tool"),
+          arguments: ""
+        };
+        tools.set(key, state2);
+        yield { type: "block-start", index: state2.index, blockType: "tool-call" };
+      }
+      const state = tools.get(key);
+      const argumentDelta = call.function?.arguments ?? call.arguments ?? "";
+      if (call.id) state.id = call.id;
+      if (call.function?.name) state.name = call.function.name;
+      state.arguments += typeof argumentDelta === "string" ? argumentDelta : JSON.stringify(argumentDelta);
+      if (argumentDelta) {
+        yield {
+          type: "tool-call-delta",
+          index: state.index,
+          id: state.id,
+          name: state.name,
+          argumentsDelta: typeof argumentDelta === "string" ? argumentDelta : JSON.stringify(argumentDelta)
+        };
+      }
+    }
+  }
+  if (!terminated) {
+    throw nativeProviderError(
+      PROVIDER_ID21,
+      "MiniMax \u6D41\u5728\u6CA1\u6709 finish_reason \u6216 [DONE] \u7684\u60C5\u51B5\u4E0B\u7ED3\u675F\uFF0C\u54CD\u5E94\u53EF\u80FD\u88AB\u622A\u65AD",
+      { code: "MINIMAX_TRUNCATED_STREAM" }
+    );
+  }
+  yield* closeReasoning();
+  yield* closeText();
+  for (const state of tools.values()) {
+    yield {
+      type: "block-end",
+      index: state.index,
+      block: { type: "tool-call", id: state.id, name: state.name, arguments: state.arguments || "{}" }
+    };
+  }
+  if (usage) yield { type: "usage", usage };
+  yield { type: "finish", reason: finishReason(stopReason ?? (tools.size > 0 ? "tool_calls" : "stop")) };
+}
+function createMinimaxNativeExecutor({
+  endpoint: endpoint2 = process.env.DOCKYARD_MINIMAX_ENDPOINT || DEFAULT_MINIMAX_CHAT_ENDPOINT,
+  env = process.env,
+  timeoutMs = 3e5,
+  fetchImpl = fetch
+} = {}) {
+  const safeEndpoint = validateNativeEndpoint(endpoint2, { providerId: PROVIDER_ID21 });
+  const executor = async ({
+    request = {},
+    credential,
+    context = {},
+    // The route passes attachments and signal at the envelope's top level
+    // (providers such as Command Code do the same). Accept both spellings so
+    // DSH's durable image references and cancellation reach the request.
+    attachments = null,
+    signal = null
+  } = {}) => {
+    const token = firstString13(credential?.apiKey, credential?.access, env.MINIMAX_CN_API_KEY);
+    if (!token) {
+      const error = nativeProviderError(PROVIDER_ID21, "MiniMax API Key \u672A\u914D\u7F6E\uFF0C\u8BF7\u5728 Dockyard \u7684 MiniMax \u9762\u677F\u7C98\u8D34\u8BA2\u9605 Key\uFF08sk-cp- \u5F00\u5934\uFF09");
+      error.code = "AUTH_REQUIRED";
+      throw error;
+    }
+    const resolvedAttachments = attachments ?? context.attachments ?? request.attachments ?? null;
+    const resolvedSignal = signal ?? context.signal ?? request.signal ?? null;
+    const requestContext = {
+      ...context,
+      ...resolvedAttachments ? { attachments: resolvedAttachments } : {},
+      ...resolvedSignal ? { signal: resolvedSignal } : {}
+    };
+    const response = await fetchNativeResponse(safeEndpoint, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "text/event-stream"
+      },
+      body: JSON.stringify(await buildMinimaxRequest(request, requestContext)),
+      ...resolvedSignal ? { signal: resolvedSignal } : {}
+    }, { providerId: PROVIDER_ID21, timeoutMs, fetchImpl });
+    const contentType = response.headers?.get?.("content-type") ?? "";
+    if (contentType.includes("application/json") && !contentType.includes("text/event-stream")) {
+      const raw = await response.text().catch(() => "");
+      let body = raw;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+      }
+      const detail = body?.error?.message ?? body?.base_resp?.status_msg ?? raw.slice(0, 200);
+      throw nativeProviderError(PROVIDER_ID21, `MiniMax \u62D2\u7EDD\u4E86\u8BF7\u6C42\uFF08${response.status}\uFF09\uFF1A${detail}`, {
+        status: response.status,
+        body
+      });
+    }
+    return streamMinimaxResponse(response);
+  };
+  executor.nativeTransport = "minimax-openai-completions";
+  return guardEmptyCompletion(executor, { providerId: PROVIDER_ID21 });
+}
+var minimaxNativeTransportConstants = Object.freeze({
+  providerId: PROVIDER_ID21,
+  endpoint: DEFAULT_MINIMAX_CHAT_ENDPOINT,
+  modelsEndpoint: DEFAULT_MINIMAX_MODELS_ENDPOINT,
+  quotaEndpoint: DEFAULT_MINIMAX_QUOTA_ENDPOINT
+});
+
+// modules/provider-minimax/src/driver.mjs
+var PROVIDER_ID22 = "minimax";
+var TOKEN_PLAN_DOCS_URL = "https://platform.minimaxi.com/docs/token-plan/faq";
+var QUOTA_SOURCE = "minimax_token_plan";
+var MINIMAX_REASONING = Object.freeze({
+  efforts: Object.freeze([
+    Object.freeze({ id: "low", name: "Low" }),
+    Object.freeze({ id: "medium", name: "Medium", default: true }),
+    Object.freeze({ id: "high", name: "High" }),
+    Object.freeze({ id: "xhigh", name: "Extra High" }),
+    Object.freeze({ id: "max", name: "Max" })
+  ]),
+  defaultEffort: "medium"
+});
+var TEXT_IMAGE = Object.freeze(["text", "image"]);
+var TEXT_ONLY = Object.freeze(["text"]);
+function model(id, name2, contextWindow, maxTokens, inputModalities, reasoning = null) {
+  return Object.freeze({
+    id,
+    name: name2,
+    contextWindow,
+    maxTokens,
+    inputModalities,
+    ...reasoning ? { reasoning } : {}
+  });
+}
+var BUILTIN_MINIMAX_MODELS = Object.freeze([
+  model("MiniMax-M4", "MiniMax-M4", 1e6, 128e3, TEXT_IMAGE, MINIMAX_REASONING),
+  model("DeepSeek-Flash", "DeepSeek-Flash-1214", 1e6, 128e3, TEXT_IMAGE, MINIMAX_REASONING),
+  model("MiniMax-M3.1-Flash", "MiniMax-M3.1-Flash", 1e6, 128e3, TEXT_IMAGE, MINIMAX_REASONING),
+  model("MiniMax-M3", "MiniMax-M3", 1e6, 128e3, TEXT_IMAGE, MINIMAX_REASONING)
+]);
+var LEGACY_MINIMAX_MODELS = Object.freeze([
+  model("MiniMax-M2.7", "MiniMax-M2.7", 204800, 131072, TEXT_ONLY),
+  model("MiniMax-M2.7-highspeed", "MiniMax-M2.7-highspeed", 204800, 131072, TEXT_ONLY),
+  model("MiniMax-M2.5", "MiniMax-M2.5", 204800, 131072, TEXT_ONLY),
+  model("MiniMax-M2.5-highspeed", "MiniMax-M2.5-highspeed", 204800, 131072, TEXT_ONLY),
+  model("MiniMax-M2.1", "MiniMax-M2.1", 204800, 131072, TEXT_ONLY),
+  model("MiniMax-M2.1-highspeed", "MiniMax-M2.1-highspeed", 204800, 131072, TEXT_ONLY),
+  model("MiniMax-M2", "MiniMax-M2", 204800, 131072, TEXT_ONLY)
+]);
+var MINIMAX_MODEL_REGISTRY = new Map(
+  [...BUILTIN_MINIMAX_MODELS, ...LEGACY_MINIMAX_MODELS].map((entry) => [entry.id, entry])
+);
+function cloneModel(entry) {
+  return {
+    id: entry.id,
+    name: entry.name,
+    contextWindow: entry.contextWindow,
+    maxTokens: entry.maxTokens,
+    inputModalities: [...entry.inputModalities],
+    ...entry.reasoning ? { reasoning: MINIMAX_REASONING } : {}
+  };
+}
+function reasoningFamilyFor(id) {
+  return /^(?:MiniMax-M[34](?:[.-]|$)|DeepSeek-)/i.test(String(id ?? "")) ? MINIMAX_REASONING : null;
+}
+function fingerprintApiKey4(apiKey) {
+  return createHash14("sha256").update(String(apiKey)).digest("hex").slice(0, 16);
+}
+function maskApiKey5(apiKey) {
+  const value = String(apiKey ?? "");
+  if (value.length <= 10) return "****";
+  return `${value.slice(0, 6)}\u2026${value.slice(-4)}`;
+}
+function stripYamlQuotes2(value) {
+  const trimmed = String(value ?? "").trim();
+  if (trimmed.length >= 2 && (trimmed.startsWith('"') && trimmed.endsWith('"') || trimmed.startsWith("'") && trimmed.endsWith("'"))) return trimmed.slice(1, -1);
+  return trimmed;
+}
+function discoverMinimaxKeysFromDshCredentials(rawText) {
+  const entries = [];
+  if (typeof rawText !== "string" || !rawText.trim()) return entries;
+  let currentRef = null;
+  let currentValue = null;
+  const flush = () => {
+    if (currentRef === "MINIMAX_CN_API_KEY" && currentValue) {
+      entries.push({ ref: currentRef, apiKey: currentValue });
+    }
+    currentRef = null;
+    currentValue = null;
+  };
+  for (const line of rawText.split(/\r?\n/)) {
+    const inline = line.match(/^\s{2}([A-Za-z0-9_.-]+):\s*(\S.+?)\s*$/);
+    if (inline) {
+      flush();
+      if (inline[1] === "MINIMAX_CN_API_KEY") {
+        entries.push({ ref: inline[1], apiKey: stripYamlQuotes2(inline[2]) });
+      }
+      continue;
+    }
+    const ref = line.match(/^\s{2}([A-Za-z0-9_.-]+):\s*$/);
+    if (ref) {
+      flush();
+      currentRef = ref[1];
+      continue;
+    }
+    if (currentRef === "MINIMAX_CN_API_KEY") {
+      const value = line.match(/^\s{4}value:\s*(.+?)\s*$/);
+      if (value) currentValue = stripYamlQuotes2(value[1]);
+    }
+  }
+  flush();
+  return entries.filter((entry) => entry.apiKey.length > 0);
+}
+function discoverLocalMinimaxKeys({ homeDir = os3.homedir(), env = process.env } = {}) {
+  const discovered = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (apiKey, source, label) => {
+    const trimmed = typeof apiKey === "string" ? apiKey.trim() : "";
+    if (!trimmed) return;
+    const fingerprint = fingerprintApiKey4(trimmed);
+    if (seen.has(fingerprint)) return;
+    seen.add(fingerprint);
+    discovered.push({
+      apiKey: trimmed,
+      fingerprint,
+      maskedKey: maskApiKey5(trimmed),
+      source,
+      label: label || `MiniMax Key (${maskApiKey5(trimmed)})`
+    });
+  };
+  if (typeof env?.MINIMAX_CN_API_KEY === "string") {
+    add(env.MINIMAX_CN_API_KEY, "env:MINIMAX_CN_API_KEY", `Env MINIMAX_CN_API_KEY (${maskApiKey5(env.MINIMAX_CN_API_KEY)})`);
+  }
+  try {
+    const dshHome = typeof env?.DSH_HOME === "string" && env.DSH_HOME.trim().length > 0 ? env.DSH_HOME : path2.join(homeDir, ".dsh");
+    const credentialPath = path2.join(dshHome, ".credentials.yaml");
+    if (existsSync8(credentialPath)) {
+      const raw = readFileSync7(credentialPath, "utf8");
+      for (const item of discoverMinimaxKeysFromDshCredentials(raw)) {
+        add(item.apiKey, `dsh_credentials:${item.ref}`, `DSH ${item.ref} (${maskApiKey5(item.apiKey)})`);
+      }
+    }
+  } catch {
+  }
+  return discovered;
+}
+function parseMinimaxCatalog(data) {
+  const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+  const models = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of list) {
+    const id = typeof item?.id === "string" ? item.id.trim() : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const known = MINIMAX_MODEL_REGISTRY.get(id) ?? null;
+    const reasoning = known?.reasoning ?? reasoningFamilyFor(id);
+    models.push({
+      id,
+      name: typeof known?.name === "string" && known.name.length > 0 ? known.name : typeof item?.display_name === "string" && item.display_name.length > 0 ? item.display_name : typeof item?.name === "string" && item.name.length > 0 ? item.name : id,
+      contextWindow: resolveContextWindowFromModel(item, known?.contextWindow ?? 128e3),
+      maxTokens: resolveMaxTokensFromModel(item, known?.maxTokens ?? 32768),
+      inputModalities: [...known?.inputModalities ?? ["text"]],
+      ...reasoning ? { reasoning: MINIMAX_REASONING } : {}
+    });
+  }
+  return models.length > 0 ? { models, source: "minimax_live_catalog" } : null;
+}
+function createMinimaxCatalogLoader({
+  modelsUrl = process.env.DOCKYARD_MINIMAX_MODELS_ENDPOINT || DEFAULT_MINIMAX_MODELS_ENDPOINT,
+  fetchImpl = globalThis.fetch,
+  cacheTtlMs = 3e5,
+  timeoutMs = 2e4,
+  env = process.env
+} = {}) {
+  let cached = null;
+  let cachedAt = 0;
+  return async function minimaxCatalogLoader({ force = false, credential = null, accounts = null, signal = null } = {}) {
+    const now = Date.now();
+    if (!force && cached && now - cachedAt < cacheTtlMs) return cached;
+    let token = credential?.apiKey ?? credential?.access ?? env?.MINIMAX_CN_API_KEY ?? null;
+    if (!token && Array.isArray(accounts)) {
+      token = accounts.find((account) => account?.auth?.apiKey)?.auth?.apiKey ?? null;
+    }
+    let liveError = null;
+    if (token) {
+      try {
+        assertSecureEndpointUrl(modelsUrl, "MiniMax models endpoint");
+        const { body } = await fetchJson(modelsUrl, {
+          method: "GET",
+          headers: {
+            accept: "application/json",
+            authorization: `Bearer ${token}`
+          },
+          ...signal ? { signal } : {}
+        }, { timeoutMs, fetchImpl });
+        const parsed = parseMinimaxCatalog(body);
+        if (parsed) {
+          cached = parsed;
+          cachedAt = now;
+          return cached;
+        }
+        liveError = "MiniMax \u6A21\u578B\u76EE\u5F55\u8FD4\u56DE\u4E86\u7A7A\u7684\u6A21\u578B\u5217\u8868";
+      } catch (error) {
+        liveError = redactError(error);
+      }
+    }
+    cached = {
+      models: BUILTIN_MINIMAX_MODELS.map(cloneModel),
+      source: "minimax_builtin_catalog",
+      diagnostics: [
+        token ? `\u5B9E\u65F6\u6A21\u578B\u76EE\u5F55\u8BFB\u53D6\u5931\u8D25\uFF0C\u4EE5\u4E0B\u4E3A\u9ED8\u8BA4\u6A21\u578B\uFF1A${liveError ?? "\u672A\u77E5\u9519\u8BEF"}` : "\u5C1A\u672A\u914D\u7F6E MiniMax API Key\uFF0C\u4EE5\u4E0B\u4E3A\u9ED8\u8BA4\u6A21\u578B\uFF1B\u6DFB\u52A0\u8D26\u53F7\u540E\u53EF\u8BFB\u53D6\u5B9E\u65F6\u76EE\u5F55"
+      ]
+    };
+    cachedAt = now;
+    return cached;
+  };
+}
+function finiteNumber2(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const parsed = Number(value.replace(/%$/, ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+function isoFromEpoch2(value) {
+  const numeric = finiteNumber2(value);
+  if (numeric === null || numeric <= 0) return null;
+  const date = new Date(numeric < 1e10 ? numeric * 1e3 : numeric);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+function minimaxQuotaWindows(data, { now = /* @__PURE__ */ new Date() } = {}) {
+  const entries = Array.isArray(data?.model_remains) ? data.model_remains : [];
+  const general = entries.find((entry) => entry?.model_name === "general") ?? entries[0];
+  if (!general || typeof general !== "object") return [];
+  const windows = [];
+  const pushWindow = ({ id, name: name2, remainingPercent, usedPercent, status, resetAt, primary = false }) => {
+    const statusNumber = finiteNumber2(status);
+    if (statusNumber === 3) return;
+    let remaining = finiteNumber2(remainingPercent);
+    if (remaining === null) {
+      const used = finiteNumber2(usedPercent);
+      if (used !== null) remaining = 100 - used;
+    }
+    if (remaining === null && statusNumber === 2) remaining = 0;
+    if (remaining === null) return;
+    windows.push({
+      id,
+      name: name2,
+      ...primary ? { primary: true } : {},
+      remaining: Math.max(0, Math.min(100, remaining)),
+      limit: 100,
+      unit: "percent",
+      resetAt: isoFromEpoch2(resetAt),
+      updatedAt: now.toISOString(),
+      source: QUOTA_SOURCE
+    });
+  };
+  pushWindow({
+    id: "minimax:5h",
+    name: "5 \u5C0F\u65F6\u7A97\u53E3\u989D\u5EA6",
+    remainingPercent: general.current_interval_remaining_percent,
+    usedPercent: general.current_interval_used_percent,
+    status: general.current_interval_status,
+    resetAt: general.end_time
+  });
+  pushWindow({
+    id: "minimax:weekly",
+    name: "\u5468\u5EA6\u989D\u5EA6",
+    remainingPercent: general.current_weekly_remaining_percent,
+    usedPercent: general.current_weekly_used_percent,
+    status: general.current_weekly_status,
+    resetAt: general.weekly_end_time,
+    // Weekly is the common gate: Scale has no 5-hour limit, and on the lower
+    // tiers the flagship M4/DeepSeek models consume only weekly quota.
+    primary: true
+  });
+  return windows;
+}
+function quotaBaseError(data) {
+  const status = finiteNumber2(data?.base_resp?.status_code);
+  if (status === null || status === 0) return null;
+  return String(data?.base_resp?.status_msg || `MiniMax quota API returned ${status}`);
+}
+async function readSecret2(secretStore, ref) {
+  if (!secretStore || !ref) return null;
+  try {
+    if (typeof secretStore.read === "function") return await secretStore.read(ref);
+    if (typeof secretStore.get === "function") return await secretStore.get(ref);
+  } catch {
+  }
+  return null;
+}
+var MinimaxDriver = class {
+  constructor({
+    catalogLoader = null,
+    requestExecutor = null,
+    fetchImpl = globalThis.fetch,
+    env = process.env,
+    homeDir = os3.homedir(),
+    endpoint: endpoint2 = env?.DOCKYARD_MINIMAX_ENDPOINT || DEFAULT_MINIMAX_CHAT_ENDPOINT,
+    modelsUrl = env?.DOCKYARD_MINIMAX_MODELS_ENDPOINT || DEFAULT_MINIMAX_MODELS_ENDPOINT,
+    quotaUrl = env?.DOCKYARD_MINIMAX_QUOTA_ENDPOINT || DEFAULT_MINIMAX_QUOTA_ENDPOINT,
+    quotaTimeoutMs = 2e4
+  } = {}) {
+    this.fetchImpl = fetchImpl;
+    this.env = env;
+    this.homeDir = homeDir;
+    this.quotaUrl = quotaUrl;
+    this.quotaTimeoutMs = quotaTimeoutMs;
+    this.catalogLoader = catalogLoader ?? createMinimaxCatalogLoader({
+      modelsUrl,
+      fetchImpl,
+      env
+    });
+    this.requestExecutor = requestExecutor ?? createMinimaxNativeExecutor({ fetchImpl, env, endpoint: endpoint2 });
+  }
+  async #secretFor(account, context = {}) {
+    return readSecret2(context.secretStore, account?.auth?.credentialRef);
+  }
+  async discover() {
+    const keys = discoverLocalMinimaxKeys({ homeDir: this.homeDir, env: this.env });
+    const candidates = keys.map((entry) => ({
+      providerId: PROVIDER_ID22,
+      candidateId: `minimax:${entry.fingerprint}`,
+      accountId: `minimax-${entry.fingerprint}`,
+      displayName: entry.label,
+      email: null,
+      apiKey: entry.apiKey,
+      source: entry.source,
+      subscription: { plan: "MiniMax \u8BA2\u9605\u5957\u9910", status: "active" },
+      resources: { quotaSource: QUOTA_SOURCE, quotaUrl: TOKEN_PLAN_DOCS_URL }
+    }));
+    return {
+      source: "minimax_local_credentials",
+      candidates,
+      diagnostics: candidates.length > 0 ? [] : ["\u672A\u53D1\u73B0 MINIMAX_CN_API_KEY\uFF1B\u53EF\u5728\u9762\u677F\u7C98\u8D34 MiniMax \u8BA2\u9605 Key\uFF08sk-cp-\u2026\uFF09\u3002"]
+    };
+  }
+  async importAccount(candidate2, context = {}) {
+    const apiKey = String(candidate2?.apiKey ?? "").trim();
+    if (!apiKey) throw new ValidationError("\u8BF7\u8F93\u5165 MiniMax API Key");
+    const fingerprint = fingerprintApiKey4(apiKey);
+    const accountId = candidate2?.accountId || `minimax-${fingerprint}`;
+    const ref = createCredentialRef(PROVIDER_ID22, accountId);
+    if (context.secretStore) {
+      await context.secretStore.write(ref, {
+        type: "minimax_api_key",
+        providerId: PROVIDER_ID22,
+        apiKey,
+        displayName: candidate2?.displayName || "MiniMax"
+      }).catch(() => {
+      });
+    }
+    return createAccountRecord({
+      accountId,
+      providerId: PROVIDER_ID22,
+      displayName: candidate2?.displayName || `MiniMax Key (${maskApiKey5(apiKey)})`,
+      email: candidate2?.email ?? null,
+      auth: { kind: "api_key", credentialRef: ref },
+      subscription: {
+        plan: candidate2?.subscription?.plan ?? "MiniMax \u8BA2\u9605\u5957\u9910",
+        status: candidate2?.subscription?.status ?? "active",
+        expiresAt: null
+      },
+      resources: {
+        quotaSource: QUOTA_SOURCE,
+        quotaUrl: TOKEN_PLAN_DOCS_URL,
+        ...candidate2?.resources ?? {}
+      },
+      health: { status: "healthy" }
+    });
+  }
+  async importSource(source, context = {}) {
+    const raw = typeof source === "string" ? source : source?.apiKey ?? source?.key ?? source?.token ?? "";
+    const apiKey = String(raw ?? "").trim();
+    if (!apiKey) throw new ValidationError("\u8BF7\u8F93\u5165 MiniMax API Key");
+    const label = typeof source === "object" && typeof source?.label === "string" ? source.label.trim() : "";
+    return [await this.importAccount({
+      apiKey,
+      source: "manual_api_key",
+      displayName: label || `MiniMax Key (${maskApiKey5(apiKey)})`
+    }, context)];
+  }
+  async refreshAccount(account, context = {}) {
+    const secret = await this.#secretFor(account, context);
+    const now = context.now instanceof Date ? context.now : /* @__PURE__ */ new Date();
+    return {
+      health: {
+        status: secret?.apiKey ? "healthy" : "expired",
+        lastCheckedAt: now.toISOString()
+      }
+    };
+  }
+  async getQuota(account, context = {}) {
+    const now = context.now instanceof Date ? context.now : /* @__PURE__ */ new Date();
+    const secret = await this.#secretFor(account, context);
+    const apiKey = secret?.apiKey ?? null;
+    if (!apiKey) {
+      return {
+        quota: createQuotaSnapshot({ source: QUOTA_SOURCE, updatedAt: now }),
+        resources: {
+          quotaSource: QUOTA_SOURCE,
+          quotaUrl: TOKEN_PLAN_DOCS_URL,
+          quotaDiagnostic: "\u8FD8\u6CA1\u6709\u914D\u7F6E MiniMax API Key"
+        }
+      };
+    }
+    const empty = (diagnostic) => ({
+      quota: createQuotaSnapshot({ source: QUOTA_SOURCE, updatedAt: now }),
+      resources: {
+        quotaSource: QUOTA_SOURCE,
+        quotaUrl: TOKEN_PLAN_DOCS_URL,
+        ...diagnostic ? { quotaDiagnostic: diagnostic } : {}
+      }
+    });
+    try {
+      assertSecureEndpointUrl(this.quotaUrl, "MiniMax quota endpoint");
+      const { body } = await fetchJson(this.quotaUrl, {
+        method: "GET",
+        headers: {
+          accept: "application/json",
+          authorization: `Bearer ${apiKey}`
+        },
+        ...context.signal ? { signal: context.signal } : {}
+      }, {
+        timeoutMs: this.quotaTimeoutMs,
+        fetchImpl: this.fetchImpl
+      });
+      const baseError = quotaBaseError(body);
+      if (baseError) return empty(`MiniMax \u989D\u5EA6\u63A5\u53E3\u8FD4\u56DE\u9519\u8BEF\uFF1A${baseError}`);
+      const windows = minimaxQuotaWindows(body, { now });
+      if (windows.length === 0) {
+        return empty("MiniMax \u672A\u8FD4\u56DE 5 \u5C0F\u65F6\u6216\u5468\u5EA6\u5957\u9910\u7A97\u53E3\uFF1B\u5982\u679C\u8FD9\u662F\u6309\u91CF\u8BA1\u8D39 API Key\uFF0C\u5219\u6CA1\u6709\u8BA2\u9605\u989D\u5EA6");
+      }
+      const primary = windows.find((window) => window.primary === true) ?? selectPrimaryQuotaWindow(windows);
+      return {
+        quota: createQuotaSnapshot({
+          remaining: primary.remaining,
+          limit: primary.limit,
+          unit: primary.unit,
+          resetAt: primary.resetAt,
+          windows,
+          updatedAt: now,
+          source: QUOTA_SOURCE
+        }),
+        resources: {
+          quotaSource: QUOTA_SOURCE,
+          quotaUrl: TOKEN_PLAN_DOCS_URL
+        }
+      };
+    } catch (error) {
+      if (error?.status === 401 || error?.status === 403 || error?.authExpired || error?.authForbidden) {
+        throw nativeProviderError(PROVIDER_ID22, `MiniMax \u62D2\u7EDD\u4E86\u989D\u5EA6\u8BF7\u6C42\uFF08${error.status ?? "\u8BA4\u8BC1\u5931\u8D25"}\uFF09`, {
+          status: error.status,
+          body: error
+        });
+      }
+      return empty(`\u8BFB\u53D6 MiniMax \u989D\u5EA6\u5931\u8D25\uFF1A${redactError(error)}`);
+    }
+  }
+  async getCatalog(context = {}) {
+    const accounts = Array.isArray(context.accounts) ? context.accounts : [];
+    const account = accounts.find((item) => item?.accountId === context.accountId) ?? accounts[0] ?? null;
+    const credential = account ? await this.#secretFor(account, context) : null;
+    return this.catalogLoader({
+      force: Boolean(context?.force),
+      credential,
+      accounts,
+      signal: context?.signal ?? null
+    });
+  }
+  async invoke(request, invocation, context = {}) {
+    return this.stream(request, invocation, context);
+  }
+  async stream(request, invocation, context = {}) {
+    const credential = await this.#secretFor(invocation?.account ?? null, context);
+    return this.requestExecutor({
+      request,
+      account: invocation?.account ?? null,
+      credential,
+      signal: context.signal ?? null,
+      attachments: context.attachments ?? invocation?.attachments ?? null
+    });
+  }
+};
+function summarizeMinimaxCandidate(candidate2) {
+  return {
+    providerId: PROVIDER_ID22,
+    candidateId: candidate2?.candidateId ?? "minimax",
+    accountId: candidate2?.accountId ?? null,
+    displayName: candidate2?.displayName ?? "MiniMax",
+    email: candidate2?.email ?? null,
+    plan: candidate2?.subscription?.plan ?? "MiniMax \u8BA2\u9605\u5957\u9910",
+    quota: candidate2?.quota ?? null
+  };
+}
+function createMinimaxDriver(options = {}) {
+  return new MinimaxDriver(options);
+}
+
+// modules/provider-minimax/src/index.mjs
+function createMinimaxModule({ driver = {} } = {}) {
+  return defineProviderModule({
+    id: "minimax",
+    displayName: "MiniMax",
+    capabilities: [
+      "api_key_auth",
+      "catalog",
+      "quota",
+      "invoke",
+      "stream"
+    ],
+    driver
+  });
+}
+
+// modules/provider-workbuddy/src/driver.mjs
+import os5 from "node:os";
+
+// modules/provider-workbuddy/src/workbuddy-auth.mjs
+import { execFileSync as execFileSync4 } from "node:child_process";
+import { createDecipheriv, createHash as createHash15 } from "node:crypto";
+import { existsSync as existsSync9, readFileSync as readFileSync8 } from "node:fs";
+import os4 from "node:os";
+import path3 from "node:path";
+var WORKBUDDY_CN_BASE_URL = "https://www.workbuddy.cn";
+var WORKBUDDY_CN_CATALOG_URL = "https://www.codebuddy.cn/console/enterprises/personal/models";
+var WORKBUDDY_CHAT_PATH = "/v2/chat/completions";
+var WORKBUDDY_REFRESH_PATH = "/v2/plugin/auth/token/refresh";
+var WORKBUDDY_CHECKIN_STATUS_PATH = "/v2/billing/meter/checkin-activity-status";
+var WORKBUDDY_CHECKIN_PATH = "/v2/billing/meter/daily-checkin";
+var WORKBUDDY_CREDITS_PATH = "/billing/meter/get-user-resource-summary";
+var CHAT_UA_VERSION = "5.13.1";
+var CLI_UA_VERSION = "2.185.0";
+var WORKBUDDY_BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
+var WORKBUDDY_CHAT_UA = `WorkBuddy/${CHAT_UA_VERSION} WorkBuddy/${CHAT_UA_VERSION} CLI/${CLI_UA_VERSION}`;
+var WORKBUDDY_CATALOG_UA = "CLI/2.63.2 CodeBuddy/2.63.2";
+var DESCRIPTOR_SCRIPT = `try {
+  const binding = process._linkedBinding("electron_browser_workbuddy_storage");
+  process.stdout.write(JSON.stringify({ ok: true, value: binding.loggerGet() }));
+} catch (error) {
+  process.stdout.write(JSON.stringify({ ok: false, error: String(error) }));
+}`;
+var cachedKeyDescriptor = null;
+function encodeUint32(value) {
+  const buffer = Buffer.alloc(4);
+  buffer.writeUInt32BE(value >>> 0, 0);
+  return buffer;
+}
+function encodeLengthPrefixed(value) {
+  const bytes = Buffer.isBuffer(value) ? value : Buffer.from(String(value), "utf8");
+  return Buffer.concat([encodeUint32(bytes.length), bytes]);
+}
+function fieldAad(keyId, suite) {
+  return Buffer.concat([
+    Buffer.from("WB-AAD\0", "ascii"),
+    Buffer.from([1]),
+    encodeLengthPrefixed("WBEV1"),
+    encodeLengthPrefixed("sym-v1"),
+    encodeUint32(suite),
+    encodeLengthPrefixed(keyId),
+    Buffer.from([2]),
+    Buffer.from([0]),
+    Buffer.from([0])
+  ]);
+}
+function stripWrapping(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+function decodeJwtClaims(token) {
+  if (typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    return JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+function parseTimestamp(value, fallback = null) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value < 1e10 ? value * 1e3 : value;
+  }
+  if (typeof value === "string" && value.trim()) {
+    const numeric = Number(value);
+    if (Number.isFinite(numeric)) return numeric < 1e10 ? numeric * 1e3 : numeric;
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+function regionForDomain(domain) {
+  const value = String(domain ?? "").toLowerCase();
+  if (value === "www.workbuddy.cn" || value.endsWith(".workbuddy.cn") || value === "www.codebuddy.cn" || value.endsWith(".codebuddy.cn")) {
+    return "cn";
+  }
+  if (value === "www.workbuddy.ai" || value.endsWith(".workbuddy.ai") || value === "www.codebuddy.ai" || value.endsWith(".codebuddy.ai")) {
+    return "global";
+  }
+  return null;
+}
+function resolveWorkBuddyElectronExecutable({
+  platform = process.platform,
+  env = process.env,
+  homeDir = os4.homedir()
+} = {}) {
+  const override = stripWrapping(env?.WORKBUDDY_APP_PATH);
+  if (override && existsSync9(override)) return override;
+  if (platform === "darwin") {
+    for (const root of ["/Applications", path3.join(homeDir, "Applications")]) {
+      const candidate2 = path3.join(root, "WorkBuddy.app", "Contents", "MacOS", "Electron");
+      if (existsSync9(candidate2)) return candidate2;
+    }
+    return null;
+  }
+  if (platform === "win32") {
+    const local = env?.LOCALAPPDATA;
+    const programFiles = env?.ProgramFiles;
+    const programFilesX86 = env?.ProgramFilesX86;
+    const candidates = [
+      local ? path3.join(local, "Programs", "WorkBuddy", "WorkBuddy.exe") : null,
+      local ? path3.join(local, "WorkBuddy", "WorkBuddy.exe") : null,
+      programFiles ? path3.join(programFiles, "WorkBuddy", "WorkBuddy.exe") : null,
+      programFilesX86 ? path3.join(programFilesX86, "WorkBuddy", "WorkBuddy.exe") : null
+    ].filter(Boolean);
+    return candidates.find((candidate2) => existsSync9(candidate2)) ?? null;
+  }
+  return null;
+}
+function clearWorkBuddyKeyDescriptorCache() {
+  cachedKeyDescriptor = null;
+}
+function loadWorkBuddyKeyDescriptor({
+  electronPath = resolveWorkBuddyElectronExecutable(),
+  execFileImpl = execFileSync4
+} = {}) {
+  if (cachedKeyDescriptor) return cachedKeyDescriptor;
+  if (!electronPath) {
+    throw new Error("\u627E\u4E0D\u5230 WorkBuddy \u684C\u9762\u5BA2\u6237\u7AEF\uFF1B\u8BF7\u5148\u5B89\u88C5\u5E76\u767B\u5F55 WorkBuddy \u540E\u518D\u626B\u63CF\u672C\u673A\u767B\u5F55\u6001");
+  }
+  let stdout;
+  try {
+    stdout = execFileImpl(electronPath, ["-e", DESCRIPTOR_SCRIPT], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+      encoding: "utf8",
+      timeout: 2e4,
+      maxBuffer: 2 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+  } catch (error) {
+    throw new Error(`\u8BFB\u53D6 WorkBuddy \u51ED\u636E\u4FDD\u62A4\u5BC6\u94A5\u5931\u8D25\uFF1A${error?.message ?? error}`);
+  }
+  let result;
+  try {
+    result = JSON.parse(String(stdout).trim());
+  } catch {
+    throw new Error("WorkBuddy \u51ED\u636E\u4FDD\u62A4\u5BC6\u94A5\u8FD4\u56DE\u683C\u5F0F\u65E0\u6548");
+  }
+  if (!result?.ok || typeof result.value !== "string") {
+    throw new Error(`\u8BFB\u53D6 WorkBuddy \u51ED\u636E\u4FDD\u62A4\u5BC6\u94A5\u5931\u8D25\uFF1A${result?.error ?? "unknown"}`);
+  }
+  cachedKeyDescriptor = JSON.parse(result.value);
+  return cachedKeyDescriptor;
+}
+function findWorkBuddyAuthFile({ homeDir = os4.homedir(), env = process.env } = {}) {
+  const candidates = [];
+  const override = stripWrapping(env?.WORKBUDDY_AUTH_FILE);
+  if (override) candidates.push(override);
+  const configDir = stripWrapping(env?.WORKBUDDY_CONFIG_DIR) || path3.join(homeDir, ".workbuddy");
+  candidates.push(
+    path3.join(configDir, "auth", "workbuddy-desktop.info"),
+    path3.join(homeDir, ".workbuddy", "auth", "workbuddy-desktop.info")
+  );
+  if (process.platform === "darwin") {
+    candidates.push(path3.join(homeDir, "Library", "Application Support", "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info"));
+  } else if (process.platform === "win32") {
+    const appData = stripWrapping(env?.APPDATA);
+    if (appData) candidates.push(path3.join(appData, "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info"));
+  }
+  return candidates.find((candidate2) => existsSync9(candidate2)) ?? null;
+}
+function envelopeKeyId(wrapper) {
+  try {
+    const envelope2 = JSON.parse(Buffer.from(wrapper.envelope, "base64").toString("utf8"));
+    return typeof envelope2?.keyId === "string" ? envelope2.keyId : null;
+  } catch {
+    return null;
+  }
+}
+function decryptWorkBuddyField(wrapper, key, keyId) {
+  if (!wrapper || typeof wrapper !== "object" || wrapper.$wbEncrypted !== 1) {
+    throw new Error("WorkBuddy \u52A0\u5BC6\u5B57\u6BB5\u683C\u5F0F\u65E0\u6548");
+  }
+  const envelope2 = JSON.parse(Buffer.from(wrapper.envelope, "base64").toString("utf8"));
+  if (envelope2.suite !== 1 || envelope2.keyId !== keyId) {
+    throw new Error(`WorkBuddy \u52A0\u5BC6\u5B57\u6BB5\u7684 keyId \u4E0D\u5339\u914D\uFF1A${envelope2.keyId ?? "unknown"}`);
+  }
+  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope2.nonce, "base64"));
+  decipher.setAAD(fieldAad(keyId, envelope2.suite));
+  decipher.setAuthTag(Buffer.from(envelope2.authTag, "base64"));
+  const ciphertext = envelope2.ciphertext ? Buffer.from(envelope2.ciphertext, "base64") : Buffer.alloc(0);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+}
+function decryptSessionFields(raw, key, keyId) {
+  const auth = raw?.auth ?? {};
+  const account = raw?.account ?? {};
+  const read = (value) => {
+    if (typeof value === "string") return value;
+    if (value && typeof value === "object" && value.$wbEncrypted === 1) {
+      return decryptWorkBuddyField(value, key, keyId);
+    }
+    return null;
+  };
+  return {
+    accessToken: read(auth.accessToken),
+    refreshToken: read(auth.refreshToken),
+    nickname: read(account.nickname)
+  };
+}
+function loadWorkBuddyDesktopSession({
+  homeDir = os4.homedir(),
+  env = process.env,
+  electronPath,
+  execFileImpl = execFileSync4,
+  keyDescriptorLoader = loadWorkBuddyKeyDescriptor
+} = {}) {
+  const authFile = findWorkBuddyAuthFile({ homeDir, env });
+  if (!authFile) {
+    throw new Error("\u672A\u627E\u5230 WorkBuddy \u767B\u5F55\u6001\uFF1B\u8BF7\u5148\u6253\u5F00 WorkBuddy \u684C\u9762\u5BA2\u6237\u7AEF\u5B8C\u6210\u767B\u5F55");
+  }
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync8(authFile, "utf8"));
+  } catch (error) {
+    throw new Error(`\u8BFB\u53D6 WorkBuddy \u767B\u5F55\u6001\u5931\u8D25\uFF1A${error?.message ?? error}`);
+  }
+  const auth = raw?.auth ?? {};
+  const account = raw?.account ?? {};
+  const encrypted = [auth.accessToken, auth.refreshToken, account.nickname].some((value) => value && typeof value === "object" && value.$wbEncrypted === 1);
+  let fields;
+  if (encrypted) {
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const descriptor = keyDescriptorLoader({ electronPath, execFileImpl });
+        const key = createHash15("sha256").update(String(descriptor.atRestSecretKey), "utf8").digest();
+        const keyId = createHash15("sha256").update(key).digest("hex").slice(0, 16);
+        const wrapper = auth.accessToken?.$wbEncrypted === 1 ? auth.accessToken : auth.refreshToken;
+        if (wrapper && envelopeKeyId(wrapper) && envelopeKeyId(wrapper) !== keyId) {
+          clearWorkBuddyKeyDescriptorCache();
+          throw new Error("WorkBuddy \u51ED\u636E\u4FDD\u62A4\u5BC6\u94A5\u4E0E\u767B\u5F55\u6001\u4E0D\u5339\u914D");
+        }
+        fields = decryptSessionFields(raw, key, keyId);
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        clearWorkBuddyKeyDescriptorCache();
+      }
+    }
+    if (lastError) throw lastError;
+  } else {
+    fields = {
+      accessToken: typeof auth.accessToken === "string" ? auth.accessToken : null,
+      refreshToken: typeof auth.refreshToken === "string" ? auth.refreshToken : null,
+      nickname: typeof account.nickname === "string" ? account.nickname : null
+    };
+  }
+  if (!fields.accessToken) throw new Error("WorkBuddy \u767B\u5F55\u6001\u7F3A\u5C11 accessToken\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF");
+  const claims = decodeJwtClaims(fields.accessToken);
+  const uid = account.uid ?? claims?.sub ?? null;
+  if (!uid) throw new Error("WorkBuddy \u767B\u5F55\u6001\u7F3A\u5C11\u8D26\u53F7 uid\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF");
+  const domain = typeof auth.domain === "string" && auth.domain.trim() ? auth.domain.trim() : claims?.iss ? new URL(claims.iss).hostname : null;
+  const region = regionForDomain(domain);
+  if (region !== "cn") {
+    throw new Error(`\u6682\u4E0D\u652F\u6301\u8BE5 WorkBuddy \u533A\u57DF\uFF08${domain ?? "unknown"}\uFF09\uFF1B\u5F53\u524D\u53EA\u652F\u6301\u56FD\u5185\u7248 www.workbuddy.cn`);
+  }
+  return {
+    type: "workbuddy_session",
+    providerId: "workbuddy",
+    accessToken: fields.accessToken,
+    refreshToken: fields.refreshToken,
+    uid: String(uid),
+    domain,
+    region,
+    expiresAt: parseTimestamp(auth.expiresAt, claims?.exp ? claims.exp * 1e3 : null),
+    refreshExpiresAt: parseTimestamp(auth.refreshExpiresAt, null),
+    nickname: fields.nickname || (typeof claims?.nickname === "string" ? claims.nickname : null) || (typeof claims?.preferred_username === "string" ? claims.preferred_username : null),
+    email: typeof claims?.email === "string" && claims.email.trim() ? claims.email.trim() : null,
+    tokenType: typeof auth.tokenType === "string" ? auth.tokenType : "Bearer",
+    scope: typeof auth.scope === "string" ? auth.scope : null,
+    machineId: typeof raw?.machineId === "string" ? raw.machineId : null,
+    enterpriseId: typeof account.enterpriseId === "string" ? account.enterpriseId : null,
+    authFile,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function normalizeWorkBuddySession(value) {
+  if (!value || typeof value !== "object") throw new Error("WorkBuddy \u4F1A\u8BDD\u683C\u5F0F\u65E0\u6548");
+  const session = value.session && typeof value.session === "object" ? value.session : value;
+  const accessToken = stripWrapping(session.accessToken);
+  if (!accessToken) throw new Error("WorkBuddy \u4F1A\u8BDD\u7F3A\u5C11 accessToken");
+  const claims = decodeJwtClaims(accessToken);
+  const uid = stripWrapping(session.uid) || claims?.sub;
+  if (!uid) throw new Error("WorkBuddy \u4F1A\u8BDD\u7F3A\u5C11 uid");
+  const domain = stripWrapping(session.domain) || (claims?.iss ? new URL(claims.iss).hostname : "www.workbuddy.cn");
+  if (regionForDomain(domain) !== "cn") throw new Error("\u6682\u4E0D\u652F\u6301 WorkBuddy \u56FD\u9645\u7248");
+  return {
+    type: "workbuddy_session",
+    providerId: "workbuddy",
+    accessToken,
+    refreshToken: stripWrapping(session.refreshToken) || null,
+    uid: String(uid),
+    domain,
+    region: "cn",
+    expiresAt: parseTimestamp(session.expiresAt, claims?.exp ? claims.exp * 1e3 : null),
+    refreshExpiresAt: parseTimestamp(session.refreshExpiresAt, null),
+    nickname: stripWrapping(session.nickname) || null,
+    email: stripWrapping(session.email) || (typeof claims?.email === "string" && claims.email.trim() ? claims.email.trim() : null),
+    tokenType: stripWrapping(session.tokenType) || "Bearer",
+    scope: stripWrapping(session.scope) || null,
+    machineId: stripWrapping(session.machineId) || null,
+    enterpriseId: stripWrapping(session.enterpriseId) || null,
+    updatedAt: stripWrapping(session.updatedAt) || (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function refreshHeaders(session) {
+  const headers = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    "User-Agent": "Mozilla/5.0 (compatible; Genie-IDE/1.0)",
+    "X-Product-Code": "codebuddy",
+    "X-IDE-Type": "vscode",
+    "X-IDE-Name": "Visual Studio Code",
+    "X-IDE-Version": "1.70.2",
+    "X-Product-Version": "4.10.33259736",
+    "X-Machine-Id": session.machineId ?? "",
+    "X-User-Id": session.uid,
+    "X-Domain": session.domain,
+    "X-Refresh-Token": session.refreshToken,
+    "X-Auth-Refresh-Source": "plugin"
+  };
+  if (session.enterpriseId) {
+    headers["X-Enterprise-Id"] = session.enterpriseId;
+    headers["X-Tenant-Id"] = session.enterpriseId;
+  }
+  return headers;
+}
+async function refreshWorkBuddySession({
+  session,
+  endpoint: endpoint2 = WORKBUDDY_CN_BASE_URL,
+  fetchImpl = fetch,
+  timeoutMs = 3e4
+} = {}) {
+  if (!session?.refreshToken) throw new Error("WorkBuddy \u4F1A\u8BDD\u6CA1\u6709 refreshToken\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF");
+  const url = `${String(endpoint2).replace(/\/+$/, "")}${WORKBUDDY_REFRESH_PATH}`;
+  let body;
+  try {
+    ({ body } = await fetchJson(url, {
+      method: "POST",
+      headers: refreshHeaders(session),
+      body: "{}"
+    }, { timeoutMs, fetchImpl }));
+  } catch (error) {
+    if (error?.status === 401 || error?.status === 403) {
+      const authError = new Error("WorkBuddy \u767B\u5F55\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF");
+      authError.status = error.status;
+      authError.authExpired = true;
+      throw authError;
+    }
+    throw new Error(`\u5237\u65B0 WorkBuddy \u767B\u5F55\u6001\u5931\u8D25\uFF1A${error?.message ?? error}`);
+  }
+  const payload = body?.data?.data ?? body?.data ?? body;
+  if (!payload || typeof payload !== "object" || typeof payload.accessToken !== "string") {
+    throw new Error("WorkBuddy \u5237\u65B0\u767B\u5F55\u6001\u8FD4\u56DE\u65E0\u6548\u7ED3\u679C");
+  }
+  const now = Date.now();
+  const claims = decodeJwtClaims(payload.accessToken);
+  const expiresAt = parseTimestamp(payload.expiresAt, null) ?? (Number.isFinite(Number(payload.expiresIn)) ? now + Number(payload.expiresIn) * 1e3 : null) ?? (claims?.exp ? claims.exp * 1e3 : session.expiresAt);
+  const refreshExpiresAt = parseTimestamp(payload.refreshExpiresAt, null) ?? (Number.isFinite(Number(payload.refreshExpiresIn)) ? now + Number(payload.refreshExpiresIn) * 1e3 : session.refreshExpiresAt);
+  return {
+    ...session,
+    accessToken: payload.accessToken,
+    refreshToken: typeof payload.refreshToken === "string" ? payload.refreshToken : session.refreshToken,
+    expiresAt,
+    refreshExpiresAt,
+    tokenType: typeof payload.tokenType === "string" ? payload.tokenType : session.tokenType,
+    scope: typeof payload.scope === "string" ? payload.scope : session.scope,
+    updatedAt: new Date(now).toISOString()
+  };
+}
+function sessionBaseHeaders(session) {
+  const headers = {
+    Authorization: `Bearer ${session.accessToken}`,
+    "X-User-Id": session.uid
+  };
+  if (session.domain) headers["X-Domain"] = session.domain;
+  if (session.enterpriseId) {
+    headers["X-Enterprise-Id"] = session.enterpriseId;
+    headers["X-Tenant-Id"] = session.enterpriseId;
+  } else {
+    headers["X-No-Enterprise-Id"] = "1";
+  }
+  return headers;
+}
+function workbuddyChatHeaders(session) {
+  return {
+    "User-Agent": WORKBUDDY_CHAT_UA,
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+    "Accept-Language": "zh-CN",
+    Origin: WORKBUDDY_CN_BASE_URL,
+    Referer: `${WORKBUDDY_CN_BASE_URL}/`,
+    "X-CodeBuddy-Request": "1",
+    "X-Agent-Purpose": "conversation",
+    "X-Requested-With": "XMLHttpRequest",
+    "X-Product": "SaaS",
+    ...sessionBaseHeaders(session)
+  };
+}
+function workbuddyCatalogHeaders(session) {
+  return {
+    Accept: "application/json",
+    Authorization: `Bearer ${session.accessToken}`,
+    Origin: "https://www.codebuddy.cn",
+    Referer: "https://www.codebuddy.cn/",
+    "User-Agent": WORKBUDDY_CATALOG_UA
+  };
+}
+function workbuddyBillingHeaders(session) {
+  return {
+    ...sessionBaseHeaders(session),
+    Accept: "application/json, text/plain, */*",
+    "Content-Type": "application/json",
+    "X-Client-Platform": "web",
+    "User-Agent": WORKBUDDY_BROWSER_UA,
+    Origin: WORKBUDDY_CN_BASE_URL,
+    Referer: `${WORKBUDDY_CN_BASE_URL}/profile/plans-usage`
+  };
+}
+function workbuddyCheckinHeaders(session) {
+  return {
+    ...sessionBaseHeaders(session),
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    "User-Agent": WORKBUDDY_BROWSER_UA,
+    Origin: WORKBUDDY_CN_BASE_URL,
+    Referer: `${WORKBUDDY_CN_BASE_URL}/`
+  };
+}
+
+// modules/provider-workbuddy/src/native-transport.mjs
+var PROVIDER_ID23 = "workbuddy";
+var DEFAULT_WORKBUDDY_CHAT_ENDPOINT = `${WORKBUDDY_CN_BASE_URL}${WORKBUDDY_CHAT_PATH}`;
+function firstString14(...values) {
+  return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
+}
+function sanitizeWorkBuddyChannelText(text3) {
+  if (typeof text3 !== "string" || text3.length === 0) return text3;
+  return text3.replace(
+    /You are (an AI|a coding) agent powered by /g,
+    "You are $1 agent, powered by "
+  );
+}
+function splitWorkBuddyPromptLines(text3) {
+  if (typeof text3 !== "string" || text3.length === 0) return text3;
+  return text3.replace(/([.!?])[ \t]+(?=\S)/g, "$1\n");
+}
+function blocksToContent(blocks) {
+  if (blocks.length === 0) return "";
+  if (blocks.every((block) => block.type === "text")) {
+    return blocks.map((block) => block.text).join("\n\n");
+  }
+  return blocks;
+}
+function toolCallPart6(part) {
+  const type = String(part?.type ?? "").toLowerCase().replace(/[_-]/g, "");
+  return type === "toolcall" || type === "functioncall" || type === "tooluse" ? part : null;
+}
+function reasoningPart(part) {
+  const type = String(part?.type ?? "").toLowerCase();
+  return type === "reasoning" || type === "thinking";
+}
+function workBuddyErrorDetails(value) {
+  let body = value;
+  if (typeof body === "string") {
+    const raw = body.trim();
+    if (!raw) return {};
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return { message: raw.slice(0, 300) };
+    }
+  }
+  if (!body || typeof body !== "object") return {};
+  const error = body.error;
+  const nested = error && typeof error === "object" ? error : null;
+  const display = typeof body.displayMsg === "string" ? body.displayMsg : body.displayMsg && typeof body.displayMsg === "object" ? body.displayMsg.zh ?? body.displayMsg.en ?? body.displayMsg["zh-hant"] : null;
+  const tips = body.displayTips && typeof body.displayTips === "object" ? body.displayTips.zh ?? body.displayTips.en : null;
+  const message = [
+    nested?.message,
+    typeof error === "string" ? error : null,
+    body.message,
+    body.msg,
+    display,
+    tips,
+    body.error_msg
+  ].find((item) => typeof item === "string" && item.trim().length > 0) ?? null;
+  const code = body.code ?? nested?.code ?? body.error_code ?? nested?.status ?? body.status;
+  return { message, code: code ?? null };
+}
+function workBuddyHttpError(error) {
+  if (!error || typeof error !== "object" || error.body === void 0) return error;
+  const details = workBuddyErrorDetails(error.body);
+  if (!details.message && details.code === null) return error;
+  const status = error.status;
+  const suffix = details.message ?? "\u672A\u77E5\u9519\u8BEF";
+  const codeText = details.code === null ? "" : ` [code ${details.code}]`;
+  const next = nativeProviderError(
+    PROVIDER_ID23,
+    `WorkBuddy \u62D2\u7EDD\u4E86\u8BF7\u6C42\uFF08HTTP ${status ?? "?"}\uFF09\uFF1A${suffix}${codeText}`,
+    { status, body: error.body, code: details.code ?? void 0 }
+  );
+  if (error.cause) next.cause = error.cause;
+  return next;
+}
+async function contentBlocks(content, attachments) {
+  const values = Array.isArray(content) ? content : [content];
+  const blocks = [];
+  for (const part of values) {
+    if (typeof part === "string") {
+      if (part) blocks.push({ type: "text", text: part });
+      continue;
+    }
+    if (!part || typeof part !== "object") continue;
+    if (part.type === "image") {
+      const image = await resolveImageData(part, attachments);
+      if (!image) throw nativeProviderError(PROVIDER_ID23, "image attachment could not be resolved");
+      blocks.push({
+        type: "image_url",
+        image_url: { url: `data:${image.mediaType};base64,${image.data}` }
+      });
+      continue;
+    }
+    if (part.type === "tool-result" || part.type === "tool_result") {
+      blocks.push({
+        type: "text",
+        text: `[Tool Result ${part.toolCallId ?? part.id ?? ""}]
+${textFromContent(part.content ?? part.output ?? part.result ?? part.text)}`
+      });
+      continue;
+    }
+    if (toolCallPart6(part) || reasoningPart(part)) continue;
+    const text3 = textFromContent(part);
+    if (text3) blocks.push({ type: "text", text: text3 });
+  }
+  return blocks;
+}
+async function buildWorkBuddyMessages(request, attachments = null) {
+  const result = [];
+  if (typeof request.system === "string" && request.system.length > 0) {
+    result.push({
+      role: "system",
+      content: splitWorkBuddyPromptLines(sanitizeWorkBuddyChannelText(request.system))
+    });
+  }
+  for (const message of Array.isArray(request.messages) ? request.messages : []) {
+    if (message?.role === "developer") continue;
+    const role = message?.role === "assistant" ? "assistant" : message?.role === "tool" ? "tool" : message?.role === "system" ? "system" : "user";
+    if (role === "tool") {
+      const toolContent = textFromContent(message.content ?? message.text ?? message.output ?? message.result);
+      result.push({
+        role: "tool",
+        tool_call_id: sanitizeToolCallId(firstString14(message.toolCallId, message.tool_call_id, message.id, "tool-result")),
+        content: sanitizeWorkBuddyChannelText(toolContent && toolContent.trim() ? toolContent : "(empty tool result)")
+      });
+      continue;
+    }
+    let blocks = await contentBlocks(message?.content ?? message?.text, attachments);
+    blocks = blocks.map((block) => {
+      if (block.type !== "text") return block;
+      const text3 = sanitizeWorkBuddyChannelText(block.text);
+      return {
+        ...block,
+        text: role === "system" || role === "assistant" ? splitWorkBuddyPromptLines(text3) : text3
+      };
+    });
+    const calls = (Array.isArray(message?.content) ? message.content : [message?.content]).map(toolCallPart6).filter(Boolean).map((call, index) => {
+      const rawArguments = call.arguments ?? call.function?.arguments;
+      const argumentsText = typeof rawArguments === "string" ? rawArguments : JSON.stringify(call.arguments ?? call.input ?? call.function?.arguments ?? {});
+      return {
+        id: sanitizeToolCallId(firstString14(call.id, call.toolCallId, call.tool_call_id, `tool-${index}`)),
+        type: "function",
+        function: {
+          name: firstString14(call.name, call.function?.name, "tool"),
+          arguments: sanitizeWorkBuddyChannelText(argumentsText)
+        }
+      };
+    });
+    const rawReasoning = (Array.isArray(message?.content) ? message.content : []).filter((part) => part && typeof part === "object" && reasoningPart(part)).map((part) => textFromContent(part.text ?? part.content)).join("");
+    const reasoning = role === "assistant" ? sanitizeWorkBuddyChannelText(rawReasoning) : rawReasoning;
+    const value = {
+      role,
+      content: blocksToContent(blocks)
+    };
+    if (role === "assistant" && calls.length > 0) value.tool_calls = calls;
+    if (role === "assistant" && reasoning) value.reasoning_content = reasoning;
+    if (role === "system" && blocks.length === 0) continue;
+    if (role === "user" && blocks.length === 0) continue;
+    if (role === "assistant" && blocks.length === 0 && calls.length === 0 && !reasoning) continue;
+    result.push(value);
+  }
+  if (!result.some((message) => message.role === "user")) result.push({ role: "user", content: "Continue the conversation." });
+  return result;
+}
+function buildWorkBuddyTools(tools) {
+  if (!Array.isArray(tools)) return void 0;
+  const result = tools.map((tool) => ({
+    type: "function",
+    function: {
+      name: tool?.name ?? tool?.function?.name ?? "tool",
+      ...tool?.description ? { description: String(tool.description) } : {},
+      parameters: tool?.parameters ?? tool?.input_schema ?? tool?.function?.parameters ?? { type: "object" }
+    }
+  }));
+  return result.length > 0 ? result : void 0;
+}
+function normalizedEffort(request) {
+  const raw = request.reasoningEffort ?? request.reasoning_effort;
+  if (typeof raw !== "string") return null;
+  const value = raw.trim().toLowerCase();
+  return value.length > 0 ? value : null;
+}
+async function buildWorkBuddyRequest(request = {}, context = {}) {
+  const body = {
+    model: request.model,
+    messages: await buildWorkBuddyMessages(request, context.attachments ?? null),
+    stream: true,
+    stream_options: { include_usage: true }
+  };
+  if (request.temperature !== void 0) body.temperature = request.temperature;
+  const maxTokens = request.maxTokens ?? request.modelContext?.maxTokens;
+  if (Number.isInteger(maxTokens) && maxTokens > 0) body.max_tokens = maxTokens;
+  const tools = buildWorkBuddyTools(request.tools);
+  if (tools) body.tools = tools;
+  const effort = normalizedEffort(request);
+  const thinkingDisabled = request.thinking === false || effort === "off" || effort === "none" || effort === "disabled";
+  if (thinkingDisabled) {
+    body.thinking = { type: "disabled" };
+  } else if (effort) {
+    body.thinking = { type: "enabled" };
+    body.reasoning_effort = effort;
+  }
+  return body;
+}
+function payloadError(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const details = workBuddyErrorDetails(payload);
+  const hasCode = details.code !== null && details.code !== void 0 && Number(details.code) !== 0;
+  if (!payload.error && !hasCode) return null;
+  const suffix = details.message ?? "\u672A\u77E5\u9519\u8BEF";
+  const codeText = details.code === null ? "" : ` [code ${details.code}]`;
+  return nativeProviderError(PROVIDER_ID23, `WorkBuddy \u8FD4\u56DE\u9519\u8BEF\uFF1A${suffix}${codeText}`, {
+    status: Number.isFinite(Number(details.code)) ? Number(details.code) : void 0,
+    body: payload,
+    code: details.code ?? void 0
+  });
+}
+async function* streamWorkBuddyResponse(response) {
+  let nextIndex = 0;
+  let reasoning = null;
+  let text3 = null;
+  const tools = /* @__PURE__ */ new Map();
+  let usage = null;
+  let stopReason = null;
+  let terminated = false;
+  function* closeReasoning() {
+    if (!reasoning) return;
+    yield { type: "block-end", index: reasoning.index, block: { type: "reasoning", text: reasoning.text } };
+    reasoning = null;
+  }
+  function* closeText() {
+    if (!text3) return;
+    yield { type: "block-end", index: text3.index, block: { type: "text", text: text3.text } };
+    text3 = null;
+  }
+  for await (const event of readSseEvents(response)) {
+    if (event?.parseError) throw nativeProviderError(PROVIDER_ID23, "WorkBuddy SSE \u6570\u636E\u65E0\u6CD5\u89E3\u6790", { code: "SSE_PROTOCOL_ERROR" });
+    if (event?.done) {
+      terminated = true;
+      continue;
+    }
+    const payload = event?.data;
+    if (!payload || typeof payload !== "object") continue;
+    const failure = payloadError(payload);
+    if (failure) throw failure;
+    usage = normalizeUsage(payload.usage) ?? usage;
+    const choice = payload.choices?.[0];
+    if (!choice) continue;
+    if (typeof choice.finish_reason === "string" && choice.finish_reason.trim()) {
+      stopReason = choice.finish_reason;
+      terminated = true;
+    }
+    const delta = choice.delta ?? {};
+    const reasoningDelta = delta.reasoning_content ?? delta.reasoningContent ?? delta.reasoning;
+    if (typeof reasoningDelta === "string" && reasoningDelta.length > 0) {
+      yield* closeText();
+      if (!reasoning) {
+        reasoning = { index: nextIndex++, text: "" };
+        yield { type: "block-start", index: reasoning.index, blockType: "reasoning" };
+      }
+      reasoning.text += reasoningDelta;
+      yield { type: "reasoning-delta", index: reasoning.index, text: reasoningDelta };
+    }
+    const content = typeof delta.content === "string" ? delta.content : textFromContent(delta.content);
+    if (content) {
+      yield* closeReasoning();
+      if (!text3) {
+        text3 = { index: nextIndex++, text: "" };
+        yield { type: "block-start", index: text3.index, blockType: "text" };
+      }
+      text3.text += content;
+      yield { type: "text-delta", index: text3.index, text: content };
+    }
+    for (const call of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+      const key = Number.isInteger(call.index) ? call.index : tools.size;
+      if (!tools.has(key)) {
+        yield* closeReasoning();
+        yield* closeText();
+        const state2 = {
+          index: nextIndex++,
+          id: firstString14(call.id, call.toolCallId, `tool-${key}`),
+          name: firstString14(call.function?.name, call.name, "tool"),
+          arguments: ""
+        };
+        tools.set(key, state2);
+        yield { type: "block-start", index: state2.index, blockType: "tool-call" };
+      }
+      const state = tools.get(key);
+      const argumentDelta = call.function?.arguments ?? call.arguments ?? "";
+      if (call.id) state.id = call.id;
+      if (call.function?.name) state.name = call.function.name;
+      state.arguments += typeof argumentDelta === "string" ? argumentDelta : JSON.stringify(argumentDelta);
+      if (argumentDelta) {
+        yield {
+          type: "tool-call-delta",
+          index: state.index,
+          id: state.id,
+          name: state.name,
+          argumentsDelta: typeof argumentDelta === "string" ? argumentDelta : JSON.stringify(argumentDelta)
+        };
+      }
+    }
+  }
+  if (!terminated) {
+    throw nativeProviderError(
+      PROVIDER_ID23,
+      "WorkBuddy \u6D41\u5728\u6CA1\u6709 finish_reason \u6216 [DONE] \u7684\u60C5\u51B5\u4E0B\u7ED3\u675F\uFF0C\u54CD\u5E94\u53EF\u80FD\u88AB\u622A\u65AD",
+      { code: "WORKBUDDY_TRUNCATED_STREAM" }
+    );
+  }
+  yield* closeReasoning();
+  yield* closeText();
+  for (const state of tools.values()) {
+    yield {
+      type: "block-end",
+      index: state.index,
+      block: { type: "tool-call", id: state.id, name: state.name, arguments: state.arguments || "{}" }
+    };
+  }
+  if (usage) yield { type: "usage", usage };
+  yield { type: "finish", reason: finishReason(stopReason ?? (tools.size > 0 ? "tool_calls" : "stop")) };
+}
+function createWorkBuddyNativeExecutor({
+  endpoint: endpoint2 = process.env.DOCKYARD_WORKBUDDY_CHAT_ENDPOINT || DEFAULT_WORKBUDDY_CHAT_ENDPOINT,
+  timeoutMs = 3e5,
+  fetchImpl = fetch
+} = {}) {
+  const safeEndpoint = validateNativeEndpoint(endpoint2, { providerId: PROVIDER_ID23 });
+  const executor = async ({
+    request = {},
+    credential,
+    context = {},
+    attachments = null,
+    signal = null
+  } = {}) => {
+    const session = credential?.session && typeof credential.session === "object" ? credential.session : credential;
+    if (!session?.accessToken) {
+      const error = nativeProviderError(PROVIDER_ID23, "WorkBuddy \u767B\u5F55\u6001\u672A\u914D\u7F6E\uFF0C\u8BF7\u5148\u767B\u5F55 WorkBuddy \u684C\u9762\u5BA2\u6237\u7AEF\u5E76\u626B\u63CF\u672C\u673A\u767B\u5F55\u6001");
+      error.code = "AUTH_REQUIRED";
+      throw error;
+    }
+    const resolvedAttachments = attachments ?? context.attachments ?? request.attachments ?? null;
+    const resolvedSignal = signal ?? context.signal ?? request.signal ?? null;
+    const requestContext = {
+      ...context,
+      ...resolvedAttachments ? { attachments: resolvedAttachments } : {},
+      ...resolvedSignal ? { signal: resolvedSignal } : {}
+    };
+    let response;
+    try {
+      response = await fetchNativeResponse(safeEndpoint, {
+        method: "POST",
+        headers: workbuddyChatHeaders(session),
+        body: JSON.stringify(await buildWorkBuddyRequest(request, requestContext)),
+        ...resolvedSignal ? { signal: resolvedSignal } : {}
+      }, { providerId: PROVIDER_ID23, timeoutMs, fetchImpl });
+    } catch (error) {
+      throw workBuddyHttpError(error);
+    }
+    const contentType = response.headers?.get?.("content-type") ?? "";
+    if (contentType.includes("application/json") && !contentType.includes("text/event-stream")) {
+      const raw = await response.text().catch(() => "");
+      let body = raw;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+      }
+      const details = workBuddyErrorDetails(body);
+      const detail = details.message ?? raw.slice(0, 200);
+      const codeText = details.code === null ? "" : ` [code ${details.code}]`;
+      throw nativeProviderError(PROVIDER_ID23, `WorkBuddy \u62D2\u7EDD\u4E86\u8BF7\u6C42\uFF08${response.status}\uFF09\uFF1A${detail}${codeText}`, {
+        status: response.status,
+        body,
+        code: details.code ?? void 0
+      });
+    }
+    return streamWorkBuddyResponse(response);
+  };
+  executor.nativeTransport = "workbuddy-openai-completions";
+  return guardEmptyCompletion(executor, { providerId: PROVIDER_ID23 });
+}
+var workbuddyNativeTransportConstants = Object.freeze({
+  providerId: PROVIDER_ID23,
+  endpoint: DEFAULT_WORKBUDDY_CHAT_ENDPOINT
+});
+
+// modules/provider-workbuddy/src/driver.mjs
+var PROVIDER_ID24 = "workbuddy";
+var QUOTA_SOURCE2 = "workbuddy_credits";
+var QUOTA_URL = "https://www.workbuddy.cn/profile/plans-usage";
+var REFRESH_WINDOW_MS = 5 * 60 * 1e3;
+var EFFORT_NAMES = Object.freeze({
+  minimal: "Minimal",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max"
+});
+function modelEntry({ id, name: name2, contextWindow, maxTokens, inputModalities, reasoning, description = null }) {
+  return Object.freeze({
+    id,
+    name: name2,
+    contextWindow,
+    maxTokens,
+    inputModalities,
+    ...reasoning ? { reasoning } : {},
+    ...description ? { description } : {}
+  });
+}
+function reasoningEfforts(levels, defaultEffort) {
+  const efforts = [];
+  for (const level of levels) {
+    if (!Object.hasOwn(EFFORT_NAMES, level)) continue;
+    efforts.push({ id: level, name: EFFORT_NAMES[level] });
+  }
+  if (efforts.length === 0) return null;
+  const resolvedDefault = efforts.some((effort) => effort.id === defaultEffort) ? defaultEffort : efforts.find((effort) => effort.id === "medium")?.id ?? efforts[0].id;
+  return { efforts, defaultEffort: resolvedDefault };
+}
+var TEXT_IMAGE2 = Object.freeze(["text", "image"]);
+var BUILTIN_WORKBUDDY_MODELS = Object.freeze([
+  modelEntry({
+    id: "deepseek-v4.1-flash",
+    name: "DeepSeek-V4.1-Flash",
+    contextWindow: 1e6,
+    maxTokens: 128e3,
+    inputModalities: TEXT_IMAGE2,
+    reasoning: reasoningEfforts(["low", "high", "max"], "high")
+  }),
+  modelEntry({
+    id: "deepseek-v4-pro",
+    name: "DeepSeek-V4-Pro",
+    contextWindow: 1e6,
+    maxTokens: 128e3,
+    inputModalities: TEXT_IMAGE2,
+    reasoning: reasoningEfforts(["high", "xhigh"], "high")
+  }),
+  modelEntry({
+    id: "minimax-m4",
+    name: "MiniMax-M4",
+    contextWindow: 1e6,
+    maxTokens: 128e3,
+    inputModalities: TEXT_IMAGE2,
+    reasoning: reasoningEfforts(["low", "medium", "high", "xhigh", "max"], "high")
+  }),
+  modelEntry({
+    id: "glm-5.4",
+    name: "GLM-5.4",
+    contextWindow: 1e6,
+    maxTokens: 32768,
+    inputModalities: TEXT_IMAGE2,
+    reasoning: reasoningEfforts(["low", "high", "max"], "high")
+  }),
+  modelEntry({
+    id: "kimi-k3.1-pro",
+    name: "Kimi-K3.1-Pro",
+    contextWindow: 1e6,
+    maxTokens: 32e3,
+    inputModalities: TEXT_IMAGE2,
+    reasoning: reasoningEfforts(["low", "high", "max"], "high")
+  })
+]);
+function cloneModel2(model2) {
+  return {
+    id: model2.id,
+    name: model2.name,
+    contextWindow: model2.contextWindow,
+    maxTokens: model2.maxTokens,
+    inputModalities: [...model2.inputModalities],
+    ...model2.reasoning ? { reasoning: { efforts: model2.reasoning.efforts.map((effort) => ({ ...effort })), defaultEffort: model2.reasoning.defaultEffort } } : {},
+    ...model2.description ? { description: model2.description } : {}
+  };
+}
+function unwrapData(body) {
+  return body?.data?.data ?? body?.data ?? body;
+}
+function modelReasoning(item) {
+  if (item?.supportsReasoning === false) return null;
+  const supported = Array.isArray(item?.reasoning?.supportedEfforts) ? item.reasoning.supportedEfforts : [];
+  return reasoningEfforts(supported, item?.reasoning?.defaultEffort);
+}
+function parseWorkBuddyCatalog(body) {
+  if (!body || typeof body !== "object") return null;
+  if (body.code !== void 0 && body.code !== 0) return null;
+  const data = unwrapData(body);
+  if (!data || typeof data !== "object") return null;
+  const agents = Array.isArray(data.agents) ? data.agents : [];
+  const rawModels = Array.isArray(data.models) ? data.models : [];
+  const cli = agents.find((agent) => agent && typeof agent === "object" && agent.name === "cli");
+  const allowedIds = Array.isArray(cli?.models) ? cli.models : [];
+  if (allowedIds.length === 0) return null;
+  const byId = /* @__PURE__ */ new Map();
+  for (const item of rawModels) {
+    if (!item || typeof item !== "object" || item.disabled === true) continue;
+    const id = typeof item.id === "string" ? item.id.trim() : "";
+    if (!id) continue;
+    const contextWindow = Number(item.maxInputTokens);
+    const maxTokens = Number(item.maxOutputTokens);
+    if (!Number.isInteger(contextWindow) || contextWindow <= 0) continue;
+    if (!Number.isInteger(maxTokens) || maxTokens <= 0) continue;
+    byId.set(id, item);
+  }
+  const models = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const id of allowedIds) {
+    if (typeof id !== "string" || seen.has(id)) continue;
+    const item = byId.get(id);
+    if (!item) continue;
+    seen.add(id);
+    models.push({
+      id,
+      name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : id,
+      contextWindow: Number(item.maxInputTokens),
+      maxTokens: Number(item.maxOutputTokens),
+      inputModalities: [
+        "text",
+        ...item.supportsImages === true && item.disabledMultimodal !== true ? ["image"] : []
+      ],
+      ...modelReasoning(item) ? { reasoning: modelReasoning(item) } : {},
+      ...typeof item.descriptionZh === "string" && item.descriptionZh.trim() ? { description: item.descriptionZh.trim() } : typeof item.descriptionEn === "string" && item.descriptionEn.trim() ? { description: item.descriptionEn.trim() } : {}
+    });
+  }
+  return models.length > 0 ? { models, source: "workbuddy_live_catalog" } : null;
+}
+function createWorkBuddyCatalogLoader({
+  catalogUrl = process.env.DOCKYARD_WORKBUDDY_CATALOG_ENDPOINT || WORKBUDDY_CN_CATALOG_URL,
+  fetchImpl = globalThis.fetch,
+  cacheTtlMs = 5 * 60 * 1e3,
+  timeoutMs = 2e4
+} = {}) {
+  const cache = /* @__PURE__ */ new Map();
+  return async function workbuddyCatalogLoader({ force = false, credential = null, signal = null } = {}) {
+    const session = credential?.session && typeof credential.session === "object" ? credential.session : credential;
+    const cacheKey = session?.uid ? `${session.uid}|${session.domain ?? ""}` : "anonymous";
+    const now = Date.now();
+    const cached = cache.get(cacheKey);
+    if (!force && cached && now - cached.at < cacheTtlMs) return cached.value;
+    let liveError = null;
+    if (session?.accessToken) {
+      try {
+        assertSecureEndpointUrl(catalogUrl, "WorkBuddy catalog endpoint");
+        const { body } = await fetchJson(catalogUrl, {
+          method: "GET",
+          headers: workbuddyCatalogHeaders(session),
+          ...signal ? { signal } : {}
+        }, { timeoutMs, fetchImpl });
+        const parsed = parseWorkBuddyCatalog(body);
+        if (parsed) {
+          const value2 = { ...parsed, fetchedAt: new Date(now).toISOString() };
+          cache.set(cacheKey, { at: now, value: value2 });
+          return value2;
+        }
+        liveError = "WorkBuddy \u6A21\u578B\u76EE\u5F55\u8FD4\u56DE\u4E86\u7A7A\u5217\u8868";
+      } catch (error) {
+        liveError = redactError(error);
+      }
+    }
+    const value = {
+      models: BUILTIN_WORKBUDDY_MODELS.map(cloneModel2),
+      source: "workbuddy_builtin_catalog",
+      diagnostics: [
+        session?.accessToken ? `\u8BFB\u53D6 WorkBuddy \u5B9E\u65F6\u6A21\u578B\u76EE\u5F55\u5931\u8D25\uFF0C\u4EE5\u4E0B\u4E3A\u5E38\u89C1\u6A21\u578B\uFF1A${liveError ?? "\u672A\u77E5\u9519\u8BEF"}` : "\u5C1A\u672A\u8FDE\u63A5 WorkBuddy \u8D26\u53F7\uFF0C\u4EE5\u4E0B\u4E3A\u5E38\u89C1\u6A21\u578B\uFF1B\u6DFB\u52A0\u8D26\u53F7\u540E\u4F1A\u8BFB\u53D6\u5B9E\u65F6\u76EE\u5F55"
+      ]
+    };
+    cache.set(cacheKey, { at: now, value });
+    return value;
+  };
+}
+function parseWorkBuddyCredits(body) {
+  if (!body || typeof body !== "object") return null;
+  if (body.code !== void 0 && body.code !== 0) return null;
+  const data = unwrapData(body);
+  if (!data || typeof data !== "object") return null;
+  const packages = Array.isArray(data.Packages) ? data.Packages : [];
+  let capacityTotal = 0;
+  let capacityRemaining = 0;
+  for (const item of packages) {
+    const total2 = Number(item?.CycleTotalCapacity);
+    const remain = Number(item?.CycleRemainCapacity);
+    if (Number.isFinite(total2) && total2 > 0) capacityTotal += total2;
+    if (Number.isFinite(remain)) capacityRemaining += remain;
+  }
+  const rawRemaining = Number(data.TotalCredits);
+  const remaining = Number.isFinite(rawRemaining) ? rawRemaining : capacityRemaining;
+  const total = capacityTotal > 0 ? Math.max(capacityTotal, remaining) : null;
+  const plan = typeof data.SubscriptionPackageName === "string" && data.SubscriptionPackageName.trim() ? data.SubscriptionPackageName.trim() : "WorkBuddy";
+  return {
+    remaining,
+    total,
+    plan,
+    isPaid: data.IsPaidUser === true,
+    packages,
+    groups: Array.isArray(data.CreditGroups) ? data.CreditGroups : []
+  };
+}
+function quotaResources(diagnostic = null, checkin = null) {
+  return {
+    quotaSource: QUOTA_SOURCE2,
+    quotaUrl: QUOTA_URL,
+    ...diagnostic ? { quotaDiagnostic: diagnostic } : {},
+    ...checkin ? { checkin } : {}
+  };
+}
+function workBuddyQuotaSnapshot(credits, now = /* @__PURE__ */ new Date()) {
+  const updatedAt2 = now.toISOString();
+  const remaining = Number.isFinite(credits.remaining) ? credits.remaining : null;
+  const limit = Number.isFinite(credits.total) && credits.total > 0 ? credits.total : null;
+  const windows = remaining === null ? [] : [{
+    id: "workbuddy:credits",
+    name: "WorkBuddy \u79EF\u5206",
+    primary: true,
+    remaining,
+    limit,
+    unit: "credits",
+    resetAt: null,
+    updatedAt: updatedAt2,
+    source: QUOTA_SOURCE2
+  }];
+  return createQuotaSnapshot({
+    ...remaining === null ? {} : { remaining },
+    ...limit === null ? {} : { limit },
+    unit: "credits",
+    windows,
+    updatedAt: updatedAt2,
+    source: QUOTA_SOURCE2
+  });
+}
+async function claimWorkBuddyDailyCheckin({
+  session,
+  endpoint: endpoint2 = WORKBUDDY_CN_BASE_URL,
+  fetchImpl = fetch,
+  timeoutMs = 2e4
+} = {}) {
+  if (!session?.accessToken) throw new Error("WorkBuddy \u767B\u5F55\u6001\u7F3A\u5C11 accessToken");
+  assertSecureEndpointUrl(endpoint2, "WorkBuddy endpoint");
+  const base = String(endpoint2).replace(/\/+$/, "");
+  const call = async (path4) => {
+    const { body } = await fetchJson(`${base}${path4}`, {
+      method: "POST",
+      headers: workbuddyCheckinHeaders(session),
+      body: "{}"
+    }, { timeoutMs, fetchImpl });
+    return body;
+  };
+  const status = await call(WORKBUDDY_CHECKIN_STATUS_PATH);
+  if (status?.code !== void 0 && status.code !== 0) {
+    return { active: false, checkedIn: false, claimed: false, error: status?.msg ?? `code ${status.code}` };
+  }
+  const data = unwrapData(status) ?? {};
+  const active = data.active === true;
+  const checkedIn = data.today_checked_in === true;
+  const summary = {
+    active,
+    checkedIn,
+    claimed: false,
+    streakDays: Number(data.streak_days) || 0,
+    dailyCredit: Number(data.daily_credit) || 0,
+    todayCredit: Number(data.today_credit) || 0,
+    totalCredits: Number(data.total_credits) || null
+  };
+  if (!active || checkedIn) return summary;
+  const claim = await call(WORKBUDDY_CHECKIN_PATH);
+  const code = Number(claim?.code);
+  if (code === 0) {
+    const claimedData = unwrapData(claim) ?? {};
+    return {
+      ...summary,
+      checkedIn: true,
+      claimed: true,
+      streakDays: Number(claimedData.streak_days ?? data.streak_days) || summary.streakDays,
+      todayCredit: Number(claimedData.today_credit ?? claimedData.credit ?? data.today_credit) || summary.todayCredit
+    };
+  }
+  if (code === 10001) return { ...summary, checkedIn: true, already: true };
+  return { ...summary, error: claim?.msg ?? `code ${code}` };
+}
+var WorkBuddyDriver = class {
+  #refreshPromises = /* @__PURE__ */ new Map();
+  constructor({
+    fetchImpl = globalThis.fetch,
+    env = process.env,
+    homeDir = os5.homedir(),
+    electronPath,
+    sessionLoader = null,
+    catalogLoader = null,
+    requestExecutor = null,
+    endpoint: endpoint2 = env?.DOCKYARD_WORKBUDDY_ENDPOINT || WORKBUDDY_CN_BASE_URL,
+    catalogUrl = env?.DOCKYARD_WORKBUDDY_CATALOG_ENDPOINT || WORKBUDDY_CN_CATALOG_URL,
+    chatEndpoint = env?.DOCKYARD_WORKBUDDY_CHAT_ENDPOINT || `${String(endpoint2).replace(/\/+$/, "")}/v2/chat/completions`,
+    timeoutMs = 3e4,
+    catalogCacheTtlMs = 5 * 60 * 1e3
+  } = {}) {
+    this.fetchImpl = fetchImpl;
+    this.env = env;
+    this.homeDir = homeDir;
+    this.electronPath = electronPath;
+    this.endpoint = endpoint2;
+    this.catalogUrl = catalogUrl;
+    this.timeoutMs = timeoutMs;
+    this.sessionLoader = sessionLoader ?? (() => loadWorkBuddyDesktopSession({
+      homeDir,
+      env,
+      electronPath
+    }));
+    this.catalogLoader = catalogLoader ?? createWorkBuddyCatalogLoader({
+      catalogUrl,
+      fetchImpl,
+      cacheTtlMs: catalogCacheTtlMs,
+      timeoutMs: 2e4
+    });
+    this.requestExecutor = requestExecutor ?? createWorkBuddyNativeExecutor({
+      endpoint: chatEndpoint,
+      fetchImpl
+    });
+  }
+  async #credentialOf(account, context = {}) {
+    const ref = account?.auth?.credentialRef ?? account?.credentialRef;
+    if (!ref || !context.secretStore) return null;
+    const stored = await context.secretStore.read(ref).catch(() => null);
+    if (!stored) return null;
+    try {
+      return normalizeWorkBuddySession(stored);
+    } catch {
+      return null;
+    }
+  }
+  async #writeCredential(ref, session, context = {}) {
+    if (!ref || !context.secretStore) return;
+    await context.secretStore.write(ref, session).catch(() => {
+    });
+  }
+  #authExpired(message) {
+    const error = new Error(message);
+    error.authExpired = true;
+    return error;
+  }
+  async #ensureFreshCredential(account, credential, context = {}, { force = false } = {}) {
+    if (!credential?.accessToken) throw this.#authExpired("WorkBuddy \u767B\u5F55\u6001\u7F3A\u5931\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF");
+    const expiresAt = Number(credential.expiresAt) || 0;
+    const expired = expiresAt > 0 && Date.now() >= expiresAt;
+    const needsRefresh = force || !credential.accessToken || expiresAt > 0 && Date.now() >= expiresAt - REFRESH_WINDOW_MS;
+    if (!needsRefresh) return credential;
+    if (!credential.refreshToken) {
+      if (expired) throw this.#authExpired("WorkBuddy \u767B\u5F55\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF");
+      return credential;
+    }
+    const ref = account?.auth?.credentialRef ?? account?.credentialRef;
+    const key = ref || credential.uid;
+    if (this.#refreshPromises.has(key)) return this.#refreshPromises.get(key);
+    const promise = (async () => {
+      assertSecureEndpointUrl(this.endpoint, "WorkBuddy endpoint");
+      try {
+        const updated = await refreshWorkBuddySession({
+          session: credential,
+          endpoint: this.endpoint,
+          fetchImpl: this.fetchImpl,
+          timeoutMs: this.timeoutMs
+        });
+        await this.#writeCredential(ref, updated, context);
+        return updated;
+      } catch (error) {
+        let desktopSession = null;
+        try {
+          desktopSession = normalizeWorkBuddySession(this.sessionLoader());
+        } catch {
+          desktopSession = null;
+        }
+        if (desktopSession && desktopSession.uid === credential.uid) {
+          await this.#writeCredential(ref, desktopSession, context);
+          return desktopSession;
+        }
+        if (!expired) return credential;
+        const authError = this.#authExpired(error?.message ?? "WorkBuddy \u767B\u5F55\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF");
+        authError.cause = error;
+        throw authError;
+      }
+    })().finally(() => {
+      this.#refreshPromises.delete(key);
+    });
+    this.#refreshPromises.set(key, promise);
+    return promise;
+  }
+  async #quotaForSession(session, context = {}) {
+    assertSecureEndpointUrl(this.endpoint, "WorkBuddy endpoint");
+    const now = /* @__PURE__ */ new Date();
+    try {
+      const { body } = await fetchJson(`${String(this.endpoint).replace(/\/+$/, "")}${WORKBUDDY_CREDITS_PATH}`, {
+        method: "POST",
+        headers: workbuddyBillingHeaders(session),
+        body: "{}",
+        ...context.signal ? { signal: context.signal } : {}
+      }, { timeoutMs: this.timeoutMs, fetchImpl: this.fetchImpl });
+      const credits = parseWorkBuddyCredits(body);
+      if (!credits) {
+        return {
+          quota: createQuotaSnapshot({ unit: "credits", source: QUOTA_SOURCE2, updatedAt: now }),
+          resources: quotaResources("WorkBuddy \u989D\u5EA6\u63A5\u53E3\u672A\u8FD4\u56DE\u53EF\u7528\u6570\u636E")
+        };
+      }
+      return {
+        quota: workBuddyQuotaSnapshot(credits, now),
+        resources: quotaResources(null),
+        subscription: {
+          plan: credits.plan,
+          status: "active",
+          expiresAt: null
+        },
+        credits
+      };
+    } catch (error) {
+      if (error?.status === 401 || error?.status === 403) {
+        throw nativeProviderError(PROVIDER_ID24, "WorkBuddy \u62D2\u7EDD\u4E86\u989D\u5EA6\u8BF7\u6C42\uFF08\u767B\u5F55\u53EF\u80FD\u5DF2\u8FC7\u671F\uFF09", {
+          status: error.status,
+          body: error
+        });
+      }
+      return {
+        quota: createQuotaSnapshot({ unit: "credits", source: QUOTA_SOURCE2, updatedAt: now }),
+        resources: quotaResources(`\u8BFB\u53D6 WorkBuddy \u989D\u5EA6\u5931\u8D25\uFF1A${redactError(error)}`)
+      };
+    }
+  }
+  async discover() {
+    try {
+      const session = normalizeWorkBuddySession(this.sessionLoader());
+      return {
+        source: "workbuddy_desktop_session",
+        candidates: [{
+          providerId: PROVIDER_ID24,
+          candidateId: `workbuddy:${session.uid}`,
+          accountId: `workbuddy-${session.uid}`,
+          displayName: session.nickname || `WorkBuddy (${session.uid.slice(0, 8)})`,
+          email: session.email ?? null,
+          session,
+          source: "workbuddy_desktop_session",
+          subscription: { plan: "WorkBuddy", status: "active" },
+          resources: { quotaSource: QUOTA_SOURCE2, quotaUrl: QUOTA_URL }
+        }],
+        diagnostics: []
+      };
+    } catch (error) {
+      return {
+        source: "workbuddy_desktop_session",
+        candidates: [],
+        diagnostics: [error?.message ?? "\u672A\u627E\u5230 WorkBuddy \u767B\u5F55\u6001"]
+      };
+    }
+  }
+  async importAccount(candidate2, context = {}) {
+    const session = normalizeWorkBuddySession(candidate2?.session ?? candidate2);
+    const accountId = candidate2?.accountId || `workbuddy-${session.uid}`;
+    const ref = createCredentialRef(PROVIDER_ID24, accountId);
+    if (context.secretStore) await context.secretStore.write(ref, session).catch(() => {
+    });
+    return createAccountRecord({
+      accountId,
+      providerId: PROVIDER_ID24,
+      displayName: candidate2?.displayName || session.nickname || `WorkBuddy (${session.uid.slice(0, 8)})`,
+      email: candidate2?.email ?? session.email ?? null,
+      auth: { kind: "desktop_session", credentialRef: ref },
+      subscription: {
+        plan: candidate2?.subscription?.plan ?? "WorkBuddy",
+        status: "active",
+        expiresAt: null
+      },
+      refresh: {
+        accessTokenExpiresAt: session.expiresAt ? new Date(session.expiresAt).toISOString() : null,
+        lastRefreshedAt: session.updatedAt ?? (/* @__PURE__ */ new Date()).toISOString(),
+        refreshable: Boolean(session.refreshToken)
+      },
+      resources: {
+        quotaSource: QUOTA_SOURCE2,
+        quotaUrl: QUOTA_URL,
+        ...candidate2?.resources ?? {}
+      },
+      health: { status: "healthy" }
+    });
+  }
+  async importSource(source, context = {}) {
+    let value = source;
+    if (typeof source === "string") {
+      try {
+        value = JSON.parse(source);
+      } catch {
+        throw new ValidationError("\u8BF7\u5148\u767B\u5F55 WorkBuddy \u684C\u9762\u5BA2\u6237\u7AEF\uFF0C\u7136\u540E\u626B\u63CF\u672C\u673A\u767B\u5F55\u6001");
+      }
+    }
+    const session = normalizeWorkBuddySession(value?.session ?? value);
+    return [await this.importAccount({
+      accountId: value?.accountId || `workbuddy-${session.uid}`,
+      displayName: value?.displayName || session.nickname || `WorkBuddy (${session.uid.slice(0, 8)})`,
+      email: value?.email ?? session.email ?? null,
+      session,
+      subscription: { plan: "WorkBuddy", status: "active" }
+    }, context)];
+  }
+  async authorizationInstructions() {
+    return "\u8BF7\u5148\u5728 WorkBuddy \u684C\u9762\u5BA2\u6237\u7AEF\u767B\u5F55\uFF0C\u7136\u540E\u56DE\u5230\u8FD9\u91CC\u70B9\u300C\u626B\u63CF\u672C\u673A\u300D\uFF0C\u518D\u6DFB\u52A0\u5019\u9009\u8D26\u53F7\u3002";
+  }
+  async refreshAccount(account, context = {}) {
+    let credential = await this.#credentialOf(account, context);
+    if (!credential) {
+      return {
+        health: {
+          status: "expired",
+          lastCheckedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          lastError: "WorkBuddy \u767B\u5F55\u6001\u7F3A\u5931\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF"
+        }
+      };
+    }
+    credential = await this.#ensureFreshCredential(account, credential, context);
+    let checkin = null;
+    try {
+      checkin = await claimWorkBuddyDailyCheckin({
+        session: credential,
+        endpoint: this.endpoint,
+        fetchImpl: this.fetchImpl,
+        timeoutMs: Math.min(this.timeoutMs, 2e4)
+      });
+    } catch (error) {
+      if (error?.status === 401 || error?.status === 403) {
+        try {
+          credential = await this.#ensureFreshCredential(account, credential, context, { force: true });
+          checkin = await claimWorkBuddyDailyCheckin({
+            session: credential,
+            endpoint: this.endpoint,
+            fetchImpl: this.fetchImpl,
+            timeoutMs: Math.min(this.timeoutMs, 2e4)
+          });
+        } catch {
+          checkin = null;
+        }
+      }
+    }
+    let result;
+    try {
+      result = await this.#quotaForSession(credential, context);
+    } catch (error) {
+      if (error?.authExpired || error?.status === 401 || error?.status === 403) {
+        credential = await this.#ensureFreshCredential(account, credential, context, { force: true });
+        result = await this.#quotaForSession(credential, context);
+      } else {
+        throw error;
+      }
+    }
+    const resources = {
+      ...result.resources ?? {},
+      ...checkin ? {
+        checkin: {
+          active: checkin.active === true,
+          checkedIn: checkin.checkedIn === true,
+          claimed: checkin.claimed === true,
+          streakDays: checkin.streakDays ?? null,
+          dailyCredit: checkin.dailyCredit ?? null,
+          todayCredit: checkin.todayCredit ?? null,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        }
+      } : {}
+    };
+    return {
+      health: { status: "healthy", lastCheckedAt: (/* @__PURE__ */ new Date()).toISOString() },
+      quota: result.quota,
+      resources,
+      ...result.subscription ? { subscription: result.subscription } : {},
+      refresh: {
+        accessTokenExpiresAt: credential.expiresAt ? new Date(credential.expiresAt).toISOString() : null,
+        lastRefreshedAt: credential.updatedAt ?? (/* @__PURE__ */ new Date()).toISOString(),
+        refreshable: Boolean(credential.refreshToken)
+      }
+    };
+  }
+  async getQuota(account, context = {}) {
+    let credential = await this.#credentialOf(account, context);
+    if (!credential) {
+      return {
+        quota: createQuotaSnapshot({ unit: "credits", source: QUOTA_SOURCE2 }),
+        resources: quotaResources("WorkBuddy \u767B\u5F55\u6001\u7F3A\u5931\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF")
+      };
+    }
+    credential = await this.#ensureFreshCredential(account, credential, context);
+    try {
+      return await this.#quotaForSession(credential, context);
+    } catch (error) {
+      if (error?.authExpired || error?.status === 401 || error?.status === 403) {
+        credential = await this.#ensureFreshCredential(account, credential, context, { force: true });
+        return await this.#quotaForSession(credential, context);
+      }
+      throw error;
+    }
+  }
+  async getCatalog(context = {}) {
+    const accounts = Array.isArray(context.accounts) ? context.accounts : [];
+    const account = accounts.find((item) => item?.accountId === context.accountId) ?? accounts[0] ?? null;
+    let credential = account ? await this.#credentialOf(account, context) : null;
+    if (credential) {
+      try {
+        credential = await this.#ensureFreshCredential(account, credential, context);
+      } catch {
+        credential = null;
+      }
+    }
+    return this.catalogLoader({
+      force: Boolean(context.force),
+      credential,
+      signal: context.signal ?? null
+    });
+  }
+  async invoke(request, invocation, context = {}) {
+    return this.stream(request, invocation, context);
+  }
+  async *stream(request, invocation, context = {}) {
+    const account = invocation?.account ?? null;
+    let credential = await this.#credentialOf(account, context);
+    if (!credential) throw this.#authExpired("WorkBuddy \u767B\u5F55\u6001\u7F3A\u5931\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 WorkBuddy \u5BA2\u6237\u7AEF");
+    credential = await this.#ensureFreshCredential(account, credential, context);
+    const run = async function* runWith(session) {
+      const stream = await this.requestExecutor({
+        request,
+        account,
+        credential: session,
+        signal: context.signal ?? null,
+        attachments: context.attachments ?? invocation?.attachments ?? null
+      });
+      yield* stream;
+    }.bind(this);
+    let emitted = false;
+    try {
+      for await (const event of run(credential)) {
+        emitted = true;
+        yield event;
+      }
+    } catch (error) {
+      if (emitted || !(error?.authExpired || error?.status === 401 || error?.status === 403)) throw error;
+      credential = await this.#ensureFreshCredential(account, credential, context, { force: true });
+      for await (const event of run(credential)) yield event;
+    }
+  }
+};
+function summarizeWorkBuddyCandidate(candidate2) {
+  return {
+    providerId: PROVIDER_ID24,
+    candidateId: candidate2?.candidateId ?? "workbuddy",
+    accountId: candidate2?.accountId ?? null,
+    displayName: candidate2?.displayName ?? "WorkBuddy",
+    email: candidate2?.email ?? null,
+    plan: candidate2?.subscription?.plan ?? "WorkBuddy",
+    quota: candidate2?.quota ?? null
+  };
+}
+function createWorkBuddyDriver(options = {}) {
+  return new WorkBuddyDriver(options);
+}
+
+// modules/provider-workbuddy/src/index.mjs
+function createWorkBuddyModule({ driver = {} } = {}) {
+  return defineProviderModule({
+    id: "workbuddy",
+    displayName: "WorkBuddy",
+    capabilities: [
+      "oauth_discovery",
+      "oauth_import",
+      "oauth_refresh",
+      "quota",
+      "catalog",
+      "invoke",
+      "stream"
+    ],
+    driver
+  });
+}
+
 // modules/provider-croil-free/src/native-transport.mjs
 import { execFile as execFile2 } from "node:child_process";
-import { createHash as createHash14 } from "node:crypto";
+import { createHash as createHash16 } from "node:crypto";
 import { promisify } from "node:util";
 var execFileAsync = promisify(execFile2);
-var PROVIDER_ID21 = "croli-free";
+var PROVIDER_ID25 = "croli-free";
 var CROLI_FREE_USER_AGENT = "claude-cli/2.1.306 (external, sdk-cli)";
 var CROLI_FREE_ANTHROPIC_VERSION = "2023-06-01";
 var CROLI_FREE_FALLBACK_BASE = "http://127.0.0.1:56422/r/32e4034a3074324d";
@@ -21890,11 +24209,11 @@ var BUILTIN_CROLI_FREE_MODELS = Object.freeze([
   }
 ]);
 var NON_CHAT_MODEL = /seedream|image|imagine|tts|stt|embedding/iu;
-function firstString13(...values) {
+function firstString15(...values) {
   return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
 }
 function fingerprintCroliKey(key) {
-  return createHash14("sha256").update(String(key ?? "")).digest("hex").slice(0, 16);
+  return createHash16("sha256").update(String(key ?? "")).digest("hex").slice(0, 16);
 }
 function maskCroliKey(key) {
   const value = String(key ?? "");
@@ -21903,7 +24222,7 @@ function maskCroliKey(key) {
 }
 function parseCroliFreeCatalog(data) {
   const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-  const builtinById = new Map(BUILTIN_CROLI_FREE_MODELS.map((model) => [model.id, model]));
+  const builtinById = new Map(BUILTIN_CROLI_FREE_MODELS.map((model2) => [model2.id, model2]));
   const models = [];
   const seen = /* @__PURE__ */ new Set();
   for (const item of list) {
@@ -21934,7 +24253,7 @@ function parseCroliProxyPaste(value) {
   for (const match of text3.matchAll(/([A-Z_][A-Z0-9_]*)=([^\s"']+)/gu)) envAssignments[match[1]] = match[2];
   const urlMatch = text3.match(/https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/r\/[^\s"']+/iu);
   const baseUrl = normalizeCroliProxyBaseUrl(envAssignments.OPENAI_BASE_URL ?? envAssignments.ANTHROPIC_BASE_URL ?? urlMatch?.[0] ?? null);
-  const envToken = firstString13(
+  const envToken = firstString15(
     envAssignments.CROLI_FREE_CODEX_KEY,
     envAssignments.ANTHROPIC_AUTH_TOKEN,
     envAssignments.CROLI_CLAUDE_PROVIDER_API_KEY
@@ -21977,8 +24296,8 @@ async function discoverCroliProxy({
       const eq = token2.indexOf("=");
       if (eq > 0) env2[token2.slice(0, eq)] = token2.slice(eq + 1);
     }
-    const base = firstString13(env2.ANTHROPIC_BASE_URL, env2.OPENAI_BASE_URL);
-    const token = firstString13(
+    const base = firstString15(env2.ANTHROPIC_BASE_URL, env2.OPENAI_BASE_URL);
+    const token = firstString15(
       env2.ANTHROPIC_AUTH_TOKEN,
       env2.CROLI_CLAUDE_PROVIDER_API_KEY,
       env2.CROLI_FREE_CODEX_KEY,
@@ -21996,7 +24315,7 @@ async function discoverCroliProxyOnWindows({ exec, env, fetchImpl = fetch }) {
   const candidates = [];
   const pushEnv = (source) => {
     const baseUrl = normalizeCroliProxyBaseUrl(env.OPENAI_BASE_URL ?? env.ANTHROPIC_BASE_URL);
-    const token = firstString13(env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN, env.CROLI_CLAUDE_PROVIDER_API_KEY);
+    const token = firstString15(env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN, env.CROLI_CLAUDE_PROVIDER_API_KEY);
     if (baseUrl || token) candidates.push({ baseUrl, token, source });
   };
   pushEnv("process-env");
@@ -22019,7 +24338,7 @@ async function discoverCroliProxyOnWindows({ exec, env, fetchImpl = fetch }) {
           const base = parsed.baseUrl ?? parsed.base_url ?? parsed.url;
           const token = parsed.token ?? parsed.apiKey;
           const normalized = normalizeCroliProxyBaseUrl(base);
-          if (normalized || token) candidates.push({ baseUrl: normalized, token: firstString13(token), source: `endpoint-file:${name2}` });
+          if (normalized || token) candidates.push({ baseUrl: normalized, token: firstString15(token), source: `endpoint-file:${name2}` });
         } catch {
         }
       }
@@ -22046,7 +24365,7 @@ async function discoverCroliProxyOnWindows({ exec, env, fetchImpl = fetch }) {
   }
   return { baseUrl: mergedBase, token: mergedToken, source: candidates.find((c) => c.baseUrl && c.token)?.source ?? "windows-files" };
 }
-function toolCallPart5(part) {
+function toolCallPart7(part) {
   const type = String(part?.type ?? "").toLowerCase().replace(/[_-]/g, "");
   return type === "toolcall" || type === "functioncall" || type === "tooluse" ? part : null;
 }
@@ -22066,18 +24385,18 @@ async function anthropicContent2(content, attachments) {
     if (part.type === "tool-result" || part.type === "tool_result") {
       blocks.push({
         type: "tool_result",
-        tool_use_id: firstString13(part.toolCallId, part.tool_call_id, part.id, "tool-result"),
+        tool_use_id: firstString15(part.toolCallId, part.tool_call_id, part.id, "tool-result"),
         content: textFromContent(part.content ?? part.output ?? part.result ?? part.text),
         ...part.isError || part.is_error ? { is_error: true } : {}
       });
       continue;
     }
-    const tool = toolCallPart5(part);
+    const tool = toolCallPart7(part);
     if (tool) {
       blocks.push({
         type: "tool_use",
-        id: firstString13(tool.id, tool.toolCallId, tool.tool_call_id, `tool-${blocks.length}`),
-        name: firstString13(tool.name, tool.function?.name, "tool"),
+        id: firstString15(tool.id, tool.toolCallId, tool.tool_call_id, `tool-${blocks.length}`),
+        name: firstString15(tool.name, tool.function?.name, "tool"),
         input: parseToolArguments(tool.arguments ?? tool.input ?? tool.function?.arguments)
       });
       continue;
@@ -22103,7 +24422,7 @@ async function buildAnthropicMessages2(request, attachments) {
 function buildAnthropicTools2(tools) {
   if (!Array.isArray(tools)) return void 0;
   const result = tools.map((tool) => ({
-    name: firstString13(tool?.name, tool?.function?.name, "tool"),
+    name: firstString15(tool?.name, tool?.function?.name, "tool"),
     ...tool?.description ? { description: String(tool.description) } : {},
     input_schema: tool?.parameters ?? tool?.input_schema ?? tool?.function?.parameters ?? { type: "object" }
   }));
@@ -22153,15 +24472,15 @@ function estimateCroliFreeTokens(body) {
   walk({ messages: body?.messages, system: body?.system, tools: body?.tools });
   return Math.ceil(cjk + other / 4) + 1024 + 64 * ((body?.tools?.length ?? 0) + 1);
 }
-function contextLimitFor(model) {
-  const value = CROLI_FREE_CONTEXT[model];
+function contextLimitFor(model2) {
+  const value = CROLI_FREE_CONTEXT[model2];
   return Number.isInteger(value) && value > 0 ? value : 2e5;
 }
-function contextOverflowError(model, estimate) {
-  const limit = contextLimitFor(model);
+function contextOverflowError(model2, estimate) {
+  const limit = contextLimitFor(model2);
   const error = nativeProviderError(
-    PROVIDER_ID21,
-    `\u4F1A\u8BDD\u5DF2\u8D85\u51FA ${model} \u5728 Croli Free \u4E0A\u7684\u4E0A\u4E0B\u6587\u4E0A\u9650\uFF08\u5B9E\u6D4B\u7EA6 ${Math.round(limit / 1e3)}k tokens${estimate ? `\uFF0C\u5F53\u524D\u7EA6 ${Math.round(estimate / 1e3)}k` : ""}\uFF09\uFF0C\u8BF7\u538B\u7F29\u4F1A\u8BDD\u6216\u5207\u6362\u5927\u7A97\u53E3\u6A21\u578B\u540E\u91CD\u8BD5`,
+    PROVIDER_ID25,
+    `\u4F1A\u8BDD\u5DF2\u8D85\u51FA ${model2} \u5728 Croli Free \u4E0A\u7684\u4E0A\u4E0B\u6587\u4E0A\u9650\uFF08\u5B9E\u6D4B\u7EA6 ${Math.round(limit / 1e3)}k tokens${estimate ? `\uFF0C\u5F53\u524D\u7EA6 ${Math.round(estimate / 1e3)}k` : ""}\uFF09\uFF0C\u8BF7\u538B\u7F29\u4F1A\u8BDD\u6216\u5207\u6362\u5927\u7A97\u53E3\u6A21\u578B\u540E\u91CD\u8BD5`,
     { status: 400, code: "CONTEXT_WINDOW_EXCEEDED" }
   );
   error.contextOverflow = true;
@@ -22230,8 +24549,8 @@ async function* streamAnthropicResponse(response) {
         if (block.type === "tool_use") {
           tools.set(payload.index, {
             index,
-            id: firstString13(block.id, `tool-${payload.index}`),
-            name: firstString13(block.name, "tool"),
+            id: firstString15(block.id, `tool-${payload.index}`),
+            name: firstString15(block.name, "tool"),
             arguments: ""
           });
           yield { type: "block-start", index, blockType: "tool-call" };
@@ -22308,14 +24627,14 @@ async function* streamAnthropicResponse(response) {
       continue;
     }
     if (payload.type === "error") {
-      throw nativeProviderError(PROVIDER_ID21, payload.error?.message ?? "Croli Free returned an error", {
+      throw nativeProviderError(PROVIDER_ID25, payload.error?.message ?? "Croli Free returned an error", {
         status: payload.error?.status,
         body: payload.error
       });
     }
   }
   if (messageOpened && !terminated) {
-    const error = nativeProviderError(PROVIDER_ID21, "SSE stream ended before message_stop; the response was truncated");
+    const error = nativeProviderError(PROVIDER_ID25, "SSE stream ended before message_stop; the response was truncated");
     error.code = "SSE_PROTOCOL_ERROR";
     error.protocolError = true;
     throw error;
@@ -22336,15 +24655,15 @@ async function* streamAnthropicResponse(response) {
 }
 function describeCroliFreeFailure(error, request, body) {
   const text3 = `${error?.message ?? ""} ${error?.upstreamMessage ?? ""} ${typeof error?.body === "string" ? error.body : ""} ${error?.code ?? ""} ${error?.upstreamCode ?? ""}`;
-  const model = request?.model ?? body?.model ?? "unknown";
+  const model2 = request?.model ?? body?.model ?? "unknown";
   const status = error?.status;
   if (/CONTEXT_WINDOW_EXCEEDED|上下文长度超限|input is too long|context length|maximum context|too long for.{0,20}context/iu.test(text3)) {
-    return contextOverflowError(model);
+    return contextOverflowError(model2);
   }
   if (status === 503 || /model_not_found|temporarily unavailable|no available (?:model|channel|upstream)/iu.test(text3)) {
     const mapped = nativeProviderError(
-      PROVIDER_ID21,
-      `\u6A21\u578B ${model} \u76EE\u524D\u4E0D\u53EF\u7528\uFF1ACroli Free \u4E0A\u6E38\u6C60\u6682\u65E0\u8BE5\u6A21\u578B\uFF08\u5DF2\u6388\u6743\u4F46\u6C60\u5B50\u4E3A\u7A7A\uFF09\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u6216\u5207\u6362\u6A21\u578B`,
+      PROVIDER_ID25,
+      `\u6A21\u578B ${model2} \u76EE\u524D\u4E0D\u53EF\u7528\uFF1ACroli Free \u4E0A\u6E38\u6C60\u6682\u65E0\u8BE5\u6A21\u578B\uFF08\u5DF2\u6388\u6743\u4F46\u6C60\u5B50\u4E3A\u7A7A\uFF09\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u6216\u5207\u6362\u6A21\u578B`,
       { status: 503, code: "MODEL_UNAVAILABLE" }
     );
     mapped.modelUnavailable = true;
@@ -22352,7 +24671,7 @@ function describeCroliFreeFailure(error, request, body) {
   }
   if (Number.isInteger(status) && status >= 500) {
     const mapped = nativeProviderError(
-      PROVIDER_ID21,
+      PROVIDER_ID25,
       `Croli Free \u4E0A\u6E38\u6682\u65F6\u5F02\u5E38\uFF08HTTP ${status}\uFF0C\u53EF\u80FD\u662F\u7F51\u5173 500/522 \u6216\u670D\u52A1\u8FC7\u8F7D\uFF09\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5`,
       { status, code: "UPSTREAM_ERROR" }
     );
@@ -22399,26 +24718,26 @@ function createCroliFreeNativeExecutor({
     return { url: `${CROLI_FREE_FALLBACK_BASE}/v1/messages`, token: credentialToken, canRediscover: true };
   };
   const executor = async ({ request = {}, credential, context = {} } = {}) => {
-    const credentialToken = firstString13(credential?.apiKey, credential?.token, credential?.access, env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN);
+    const credentialToken = firstString15(credential?.apiKey, credential?.token, credential?.access, env.CROLI_FREE_CODEX_KEY, env.ANTHROPIC_AUTH_TOKEN);
     const endpoint2 = await resolveEndpoint(credentialToken, credential?.baseUrl);
     if (!endpoint2.token) {
-      const error = nativeProviderError(PROVIDER_ID21, "Croli Free \u4EE3\u7406\u4EE4\u724C\u4E0D\u53EF\u7528\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55\uFF0C\u7B49\u5F85\u5176 ACP \u5B50\u8FDB\u7A0B\u62C9\u8D77\u540E\u518D\u8BD5");
+      const error = nativeProviderError(PROVIDER_ID25, "Croli Free \u4EE3\u7406\u4EE4\u724C\u4E0D\u53EF\u7528\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55\uFF0C\u7B49\u5F85\u5176 ACP \u5B50\u8FDB\u7A0B\u62C9\u8D77\u540E\u518D\u8BD5");
       error.code = "AUTH_REQUIRED";
       throw error;
     }
     const body = await buildCroliFreeRequest(request, context);
-    const model = String(request?.model ?? body?.model ?? "unknown");
+    const model2 = String(request?.model ?? body?.model ?? "unknown");
     if (request?.purpose === "compaction") {
     } else {
       const estimated = estimateCroliFreeTokens(body);
-      if (estimated + (body.max_tokens ?? 0) > contextLimitFor(model)) {
-        throw contextOverflowError(model, estimated);
+      if (estimated + (body.max_tokens ?? 0) > contextLimitFor(model2)) {
+        throw contextOverflowError(model2, estimated);
       }
     }
     const send = (targetUrl, targetToken) => {
       let safeUrl;
       try {
-        safeUrl = validateNativeEndpoint(targetUrl, { providerId: PROVIDER_ID21 });
+        safeUrl = validateNativeEndpoint(targetUrl, { providerId: PROVIDER_ID25 });
       } catch {
         safeUrl = targetUrl;
       }
@@ -22427,7 +24746,7 @@ function createCroliFreeNativeExecutor({
         headers: croliFreeHeaders(targetToken, { userAgent }),
         body: JSON.stringify(body),
         signal: context.signal
-      }, { providerId: PROVIDER_ID21, timeoutMs, fetchImpl });
+      }, { providerId: PROVIDER_ID25, timeoutMs, fetchImpl });
     };
     let response;
     try {
@@ -22455,20 +24774,20 @@ function createCroliFreeNativeExecutor({
     return streamAnthropicResponse(response);
   };
   executor.nativeTransport = "croli-free-anthropic-messages";
-  return guardEmptyCompletion(executor, { providerId: PROVIDER_ID21 });
+  return guardEmptyCompletion(executor, { providerId: PROVIDER_ID25 });
 }
 var croliFreeNativeTransportConstants = Object.freeze({
-  providerId: PROVIDER_ID21,
+  providerId: PROVIDER_ID25,
   fallbackBase: CROLI_FREE_FALLBACK_BASE,
   userAgent: CROLI_FREE_USER_AGENT
 });
 
 // modules/provider-croil-free/src/driver.mjs
-var PROVIDER_ID22 = "croli-free";
+var PROVIDER_ID26 = "croli-free";
 var ACCOUNT_ID = "croli-free-local";
 function summarizeCroliFreeCandidate(candidate2) {
   return {
-    providerId: PROVIDER_ID22,
+    providerId: PROVIDER_ID26,
     candidateId: candidate2?.candidateId ?? ACCOUNT_ID,
     displayName: candidate2?.displayName ?? "Croli Free",
     email: candidate2?.email ?? null,
@@ -22604,7 +24923,7 @@ function createCroliFreeCatalogLoader({
       return cached;
     }
     cached = {
-      models: BUILTIN_CROLI_FREE_MODELS.map((model) => ({ ...model })),
+      models: BUILTIN_CROLI_FREE_MODELS.map((model2) => ({ ...model2 })),
       source: "croli_free_builtin_catalog"
     };
     if (!token) cached.diagnostics = ["\u672A\u53D1\u73B0 Croli \u672C\u5730\u4EE3\u7406\uFF08\u9700\u8981 Croli \u8FDB\u7A0B\u5728\u8DD1\u4E14\u5DF2\u767B\u5F55\uFF09\uFF0C\u4EE5\u4E0B\u4E3A\u5185\u7F6E\u6A21\u578B\u8868\uFF1B\u542F\u52A8 Croli \u540E\u53EF\u8BFB\u53D6\u5B9E\u65F6\u76EE\u5F55"];
@@ -22643,7 +24962,7 @@ var CroliFreeDriver = class {
       candidates: [{
         candidateId: `croli-free:${ACCOUNT_ID}`,
         accountId: ACCOUNT_ID,
-        providerId: PROVIDER_ID22,
+        providerId: PROVIDER_ID26,
         displayName: "Croli Free\uFF08\u672C\u673A\u4EE3\u7406\uFF09",
         apiKey: token,
         baseUrl,
@@ -22656,11 +24975,11 @@ var CroliFreeDriver = class {
     const baseUrl = candidate2?.baseUrl ?? CROLI_FREE_FALLBACK_BASE;
     const accountId = candidate2?.accountId || ACCOUNT_ID;
     if (!apiKey) throw new ValidationError("Croli Free \u4EE3\u7406\u4EE4\u724C\u4E0D\u53EF\u7528\uFF1B\u8BF7\u5148\u6253\u5F00 Croli \u5E76\u767B\u5F55");
-    const ref = createCredentialRef(PROVIDER_ID22, accountId);
+    const ref = createCredentialRef(PROVIDER_ID26, accountId);
     if (context.secretStore) {
       await context.secretStore.write(ref, {
         type: "croli_free_proxy",
-        providerId: PROVIDER_ID22,
+        providerId: PROVIDER_ID26,
         apiKey,
         baseUrl,
         displayName: candidate2?.displayName || "Croli Free"
@@ -22669,7 +24988,7 @@ var CroliFreeDriver = class {
     }
     return createAccountRecord({
       accountId,
-      providerId: PROVIDER_ID22,
+      providerId: PROVIDER_ID26,
       displayName: candidate2?.displayName || "Croli Free\uFF08\u672C\u673A\u4EE3\u7406\uFF09",
       email: candidate2?.email ?? maskCroliKey(apiKey),
       auth: { kind: "api_key", credentialRef: ref },
@@ -22707,7 +25026,7 @@ var CroliFreeDriver = class {
     }
     return {
       status: "completed",
-      providerId: PROVIDER_ID22,
+      providerId: PROVIDER_ID26,
       instructions: "\u5DF2\u81EA\u52A8\u5BFC\u5165\u672C\u673A Croli Free \u4EE3\u7406\u51ED\u636E\u3002",
       accounts
     };
@@ -22725,7 +25044,7 @@ var CroliFreeDriver = class {
       await context.secretStore.write(account.auth.credentialRef, {
         ...credential ?? {},
         type: "croli_free_proxy",
-        providerId: PROVIDER_ID22,
+        providerId: PROVIDER_ID26,
         apiKey: discovered.token,
         baseUrl: discovered.baseUrl,
         displayName: credential?.displayName || account?.displayName || "Croli Free"
@@ -22843,6 +25162,8 @@ var candidateSummarizers = /* @__PURE__ */ new Map([
   ["openrouter-free", summarizeOpenRouterFreeCandidate],
   ["trae-cn", summarizeTraeCnCandidate],
   ["agentrouter", summarizeAgentRouterCandidate],
+  ["minimax", summarizeMinimaxCandidate],
+  ["workbuddy", summarizeWorkBuddyCandidate],
   ["croli-free", summarizeCroliFreeCandidate]
 ]);
 var DEFAULT_REFRESH_TIMEOUT_MS = 3e4;
@@ -23049,6 +25370,24 @@ function createDefaultProviderEntries(options = {}) {
       driver: options.agentrouterDriver
     },
     {
+      module: createMinimaxModule({
+        driver: options.minimaxDriver ?? createMinimaxDriver({
+          ...withRequestExecutor("minimax", options.minimax, requestExecutors),
+          ...catalogLoaders.minimax ? { catalogLoader: catalogLoaders.minimax } : {}
+        })
+      }),
+      driver: options.minimaxDriver
+    },
+    {
+      module: createWorkBuddyModule({
+        driver: options.workbuddyDriver ?? createWorkBuddyDriver({
+          ...withRequestExecutor("workbuddy", options.workbuddy, requestExecutors),
+          ...catalogLoaders.workbuddy ? { catalogLoader: catalogLoaders.workbuddy } : {}
+        })
+      }),
+      driver: options.workbuddyDriver
+    },
+    {
       module: createCroliFreeModule({
         driver: options.croliFreeDriver ?? createCroliFreeDriver({
           ...withRequestExecutor("croli-free", options.croliFree, requestExecutors),
@@ -23190,6 +25529,9 @@ var DockyardRuntime = class {
         }
         if (stored.defaultAccountId && pool.get(stored.defaultAccountId)) {
           pool.setDefaultAccount(stored.defaultAccountId);
+        }
+        if (!pool.getDefaultAccountId() && pool.list().length === 1) {
+          pool.setDefaultAccount(pool.list()[0].accountId);
         }
         this.#entries.set(providerId, { ...entry, pool });
         if (!this.runtime.has(providerId)) await this.runtime.register(entry.module);
@@ -23394,6 +25736,9 @@ var DockyardRuntime = class {
       try {
         rawAccount = await entry.module.importAccount(candidate2, providerContext(this));
         entry.pool.upsert(rawAccount, { resetHealth: true });
+        if (!entry.pool.getDefaultAccountId() && rawAccount?.accountId) {
+          entry.pool.setDefaultAccount(rawAccount.accountId);
+        }
         await this.#saveState([providerId]);
       } catch (error) {
         restorePoolSnapshot(entry.pool, before);
@@ -23423,6 +25768,9 @@ var DockyardRuntime = class {
         const importable = rawAccounts.filter((account) => account?.accountId);
         if (importable.length === 0) throw new Error("OAuth source did not contain an importable account");
         for (const account of importable) entry.pool.upsert(account, { resetHealth: true });
+        if (!entry.pool.getDefaultAccountId() && importable[0]?.accountId) {
+          entry.pool.setDefaultAccount(importable[0].accountId);
+        }
         await this.#saveState([providerId]);
         return {
           accounts: importable.map((account) => entry.pool.get(account.accountId)),
@@ -23845,9 +26193,9 @@ function exportTarget(value) {
   }
   return null;
 }
-async function isFile2(path2) {
+async function isFile2(path4) {
   try {
-    await access(path2);
+    await access(path4);
     return true;
   } catch {
     return false;
@@ -23936,7 +26284,7 @@ async function loadDependencies(moduleAnchor) {
 async function loadExecutor(moduleAnchor) {
   const { PiAiAdapter, createProvider, openAICodexResponsesApi, openaiCodexProvider } = await loadDependencies(moduleAnchor);
   const models = openaiCodexProvider().getModels();
-  const modelById = new Map(models.map((model) => [model.id, model]));
+  const modelById = new Map(models.map((model2) => [model2.id, model2]));
   return createCodexPiAiExecutor({
     PiAiAdapter,
     createProvider,
@@ -24311,7 +26659,7 @@ var DockyardDshService = class {
       }
     }
     const models = catalog?.models ?? [];
-    const usable = models.filter((model) => model?.unavailable !== true);
+    const usable = models.filter((model2) => model2?.unavailable !== true);
     const enabledModelIds = reconcileModelSelection(
       this.runtime.getModelSelection(providerId, accountId),
       usable.length > 0 ? usable : models
@@ -24634,9 +26982,9 @@ ${providerName(provider.manifest)} [${provider.providerId}]`);
             if (!args[0]) return commandError("\u7528\u6CD5\uFF1A/dockyard models <provider>");
             const { providerId, manifest, catalog } = await service.catalog(args[0]);
             const lines = [`${providerName(manifest)} [${providerId}] \u5B9E\u65F6\u6A21\u578B\u76EE\u5F55\uFF1A`];
-            for (const model of catalog.models ?? []) {
-              const efforts = model.reasoning?.efforts?.map((effort) => effort.id).join(", ");
-              lines.push(`- ${model.id}${model.name && model.name !== model.id ? `\uFF1A${model.name}` : ""}${efforts ? `\uFF1B\u6863\u4F4D\uFF1A${efforts}` : ""}`);
+            for (const model2 of catalog.models ?? []) {
+              const efforts = model2.reasoning?.efforts?.map((effort) => effort.id).join(", ");
+              lines.push(`- ${model2.id}${model2.name && model2.name !== model2.id ? `\uFF1A${model2.name}` : ""}${efforts ? `\uFF1B\u6863\u4F4D\uFF1A${efforts}` : ""}`);
             }
             if (!(catalog.models ?? []).length) lines.push("provider \u5F53\u524D\u6CA1\u6709\u8FD4\u56DE\u6A21\u578B\u3002");
             return commandSuccess(lines.join("\n"));
@@ -24679,9 +27027,9 @@ var dockyardDshConstants = Object.freeze({
 });
 
 // packages/dsh-plugin/src/dockyard-credential-store.mjs
-import { createHash as createHash15 } from "node:crypto";
+import { createHash as createHash17 } from "node:crypto";
 function dshCredentialRef(ref) {
-  const digest = createHash15("sha256").update(String(ref)).digest("hex");
+  const digest = createHash17("sha256").update(String(ref)).digest("hex");
   return `DOCKYARD_DSH_${digest}`;
 }
 function parseCredential(value) {
@@ -24736,10 +27084,10 @@ function baseUrlFor(providerId, profile) {
   const baseUrl = configured || builtinBaseUrls.get(providerId) || null;
   return baseUrl ? validateNativeEndpoint(baseUrl, { providerId }) : null;
 }
-function endpoint(baseUrl, path2) {
+function endpoint(baseUrl, path4) {
   if (!baseUrl) throw new Error("provider \u6CA1\u6709\u8FD4\u56DE\u53EF\u7528\u7684 base URL");
   const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-  return new URL(path2.replace(/^\//, ""), base).toString();
+  return new URL(path4.replace(/^\//, ""), base).toString();
 }
 async function readJson2(response) {
   const raw = await response.text();
@@ -24905,37 +27253,37 @@ function applyContextWindowOverride(request, contextWindow) {
   if (isAgentLoopRequest(request)) markAgentLoopRequest(next);
   return next;
 }
-function applyModelContextWindow(model, contextWindow) {
-  if (!Number.isSafeInteger(contextWindow) || contextWindow <= 0 || !model || typeof model !== "object") return model;
+function applyModelContextWindow(model2, contextWindow) {
+  if (!Number.isSafeInteger(contextWindow) || contextWindow <= 0 || !model2 || typeof model2 !== "object") return model2;
   return {
-    ...model,
+    ...model2,
     context: {
-      ...model.context ?? {},
+      ...model2.context ?? {},
       contextWindow
     },
     // dsh-llm-pi-ai keeps its internal resolved model in this flat shape.
     // Preserve it as well so its stream-side overflow classification uses the
     // same effective capacity as the durable DSH request/context event.
-    ...Number.isInteger(model.contextWindow) ? { contextWindow } : {}
+    ...Number.isInteger(model2.contextWindow) ? { contextWindow } : {}
   };
 }
-function applyNativeProviderModelCompat(providerId, model) {
-  if (!model || typeof model !== "object") return model;
+function applyNativeProviderModelCompat(providerId, model2) {
+  if (!model2 || typeof model2 !== "object") return model2;
   if (providerId === "openrouter") {
     return {
-      ...model,
+      ...model2,
       thinkingLevelMap: {
-        ...model.thinkingLevelMap ?? {},
+        ...model2.thinkingLevelMap ?? {},
         off: null
       },
       headers: {
         "HTTP-Referer": "https://opencode.ai",
         "X-Title": "OpenCode",
-        ...model.headers ?? {}
+        ...model2.headers ?? {}
       }
     };
   }
-  return model;
+  return model2;
 }
 async function* iterateWithContext(storage, state, next) {
   const output = await storage.run(state, () => next());
@@ -24955,9 +27303,9 @@ async function* iterateWithContext(storage, state, next) {
     await storage.run(state, () => iterator.return?.());
   }
 }
-function pathValue(source, path2 = []) {
+function pathValue(source, path4 = []) {
   let current = source;
-  for (const segment of path2) {
+  for (const segment of path4) {
     if (!current || typeof current !== "object") return void 0;
     current = current[segment];
   }
@@ -25114,14 +27462,14 @@ var NativeKeyPoolHost = class {
       config.resolveApiKey = wrapper;
       this.patches.push({ config, original, wrapper });
       this.patchAdapterMethod(adapter, "modelOf", (modelOf) => function(...args) {
-        const model = applyNativeProviderModelCompat(args[1], modelOf.apply(this, args));
+        const model2 = applyNativeProviderModelCompat(args[1], modelOf.apply(this, args));
         const contextWindow = thisHost.contextWindowForModel(args[1], args[2]);
-        return applyModelContextWindow(model, contextWindow);
+        return applyModelContextWindow(model2, contextWindow);
       });
       this.patchAdapterMethod(adapter, "resolveModel", (resolveModel) => async function(...args) {
-        const model = applyNativeProviderModelCompat(args[0], await resolveModel.apply(this, args));
+        const model2 = applyNativeProviderModelCompat(args[0], await resolveModel.apply(this, args));
         const contextWindow = thisHost.contextWindowForModel(args[0], args[1]);
-        return applyModelContextWindow(model, contextWindow);
+        return applyModelContextWindow(model2, contextWindow);
       });
       this.patchAdapterMethod(adapter, "prepareCall", (prepareCall) => async function(...args) {
         const prepared = await prepareCall.apply(this, args);
@@ -25474,6 +27822,8 @@ function apply(ctx, config = {}) {
       hermes: runtimeOptions.requestExecutors?.hermes ?? createHermesNativeExecutor(runtimeOptions.hermes ?? {}),
       "openrouter-free": runtimeOptions.requestExecutors?.["openrouter-free"] ?? createOpenRouterFreeNativeExecutor(runtimeOptions["openrouter-free"] ?? runtimeOptions.openrouterFree ?? {}),
       agentrouter: runtimeOptions.requestExecutors?.agentrouter ?? createAgentRouterNativeExecutor(runtimeOptions.agentrouter ?? {}),
+      minimax: runtimeOptions.requestExecutors?.minimax ?? createMinimaxNativeExecutor(runtimeOptions.minimax ?? {}),
+      workbuddy: runtimeOptions.requestExecutors?.workbuddy ?? createWorkBuddyNativeExecutor(runtimeOptions.workbuddy ?? {}),
       "croli-free": runtimeOptions.requestExecutors?.["croli-free"] ?? createCroliFreeNativeExecutor(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {})
     };
     runtimeOptions.catalogLoaders = {
@@ -25495,6 +27845,8 @@ function apply(ctx, config = {}) {
       hermes: runtimeOptions.catalogLoaders?.hermes ?? createHermesCatalogLoader(runtimeOptions.hermes ?? {}),
       "openrouter-free": runtimeOptions.catalogLoaders?.["openrouter-free"] ?? createOpenRouterFreeCatalogLoader(runtimeOptions["openrouter-free"] ?? runtimeOptions.openrouterFree ?? {}),
       agentrouter: runtimeOptions.catalogLoaders?.agentrouter ?? createAgentRouterCatalogLoader(runtimeOptions.agentrouter ?? {}),
+      minimax: runtimeOptions.catalogLoaders?.minimax ?? createMinimaxCatalogLoader(runtimeOptions.minimax ?? {}),
+      workbuddy: runtimeOptions.catalogLoaders?.workbuddy ?? createWorkBuddyCatalogLoader(runtimeOptions.workbuddy ?? {}),
       "croli-free": runtimeOptions.catalogLoaders?.["croli-free"] ?? createCroliFreeCatalogLoader(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {})
     };
     runtimeOptions.providers = createDefaultProviderEntries(runtimeOptions);
@@ -25621,7 +27973,7 @@ function apply(ctx, config = {}) {
                   return;
                 }
                 const filePath = join19(process.cwd(), "artifacts", cleanPath);
-                if (!existsSync8(filePath)) {
+                if (!existsSync10(filePath)) {
                   res.writeHead(404);
                   res.end("Not Found");
                   return;
@@ -25636,7 +27988,7 @@ function apply(ctx, config = {}) {
                   svg: "image/svg+xml"
                 };
                 const contentType = mimeTypes[ext] ?? "application/octet-stream";
-                const content = readFileSync7(filePath);
+                const content = readFileSync9(filePath);
                 res.writeHead(200, {
                   "Content-Type": contentType,
                   "Content-Length": content.length,

@@ -83,6 +83,34 @@ test("runtime reuses a provider module already registered by the DSH host", asyn
   }
 });
 
+test("a sole account without a saved default becomes the default on load", async () => {
+  const home = await mkdtemp(join(tmpdir(), "dockyard-runtime-default-account-"));
+  try {
+    const stateStore = new JsonStateStore({ home });
+    await stateStore.save({
+      pools: {
+        "test-provider": {
+          accounts: [{
+            providerId: "test-provider",
+            accountId: "account-only",
+            auth: { kind: "oauth", credentialRef: "keychain://opaque-ref", scopes: [] },
+          }],
+        },
+      },
+    });
+    const runtime = new DockyardRuntime({
+      providers: [{ module: fakeModule() }],
+      runtime: new ModuleRuntime({ logger: { error() {}, warn() {}, info() {} } }),
+      stateStore,
+      secretStore: new MemorySecretStore(),
+    });
+    await runtime.init();
+    assert.equal(runtime.getDefaultAccountId("test-provider"), "account-only");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("runtime upgrades a legacy discovered session without exposing its credential", async () => {
   const home = await mkdtemp(join(tmpdir(), "dockyard-runtime-session-capture-"));
   const credentialRef = "keychain://legacy-session";

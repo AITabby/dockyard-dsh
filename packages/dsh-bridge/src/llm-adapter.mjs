@@ -694,9 +694,14 @@ export function createDockyardLlmAdapter({
       // The directory lists the account that would serve a request, so its
       // own selection applies (per-account selections fall back to the
       // provider-wide one when an account was never configured).
-      const servingAccountId = typeof runtime.getDefaultAccountId === "function"
+      let servingAccountId = typeof runtime.getDefaultAccountId === "function"
         ? runtime.getDefaultAccountId(provider)
         : null;
+      if (!servingAccountId && typeof runtime.snapshot === "function") {
+        const providerRow = runtime.snapshot()?.providers?.find((entry) => entry?.providerId === provider);
+        const accounts = Array.isArray(providerRow?.accounts) ? providerRow.accounts : [];
+        if (accounts.length === 1) servingAccountId = accounts[0]?.accountId ?? null;
+      }
       const enabled = runtime.getModelSelection?.(provider, servingAccountId);
       // A saved id that this catalog no longer serves must not filter the
       // directory down to nothing (see reconcileModelSelection).

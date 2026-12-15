@@ -34,6 +34,8 @@ import {
 } from "../../../modules/provider-openrouter-free/src/index.mjs";
 import { createTraeCnDriver, createTraeCnModule, summarizeTraeCnCandidate } from "../../../modules/provider-trae-cn/src/index.mjs";
 import { createAgentRouterDriver, createAgentRouterModule, summarizeAgentRouterCandidate } from "../../../modules/provider-agentrouter/src/index.mjs";
+import { createMinimaxDriver, createMinimaxModule, summarizeMinimaxCandidate } from "../../../modules/provider-minimax/src/index.mjs";
+import { createWorkBuddyDriver, createWorkBuddyModule, summarizeWorkBuddyCandidate } from "../../../modules/provider-workbuddy/src/index.mjs";
 import { createCroliFreeDriver, createCroliFreeModule, summarizeCroliFreeCandidate } from "../../../modules/provider-croil-free/src/index.mjs";
 import { redactError } from "../../providers/src/provider-utils.mjs";
 
@@ -50,6 +52,8 @@ const candidateSummarizers = new Map([
   ["openrouter-free", summarizeOpenRouterFreeCandidate],
   ["trae-cn", summarizeTraeCnCandidate],
   ["agentrouter", summarizeAgentRouterCandidate],
+  ["minimax", summarizeMinimaxCandidate],
+  ["workbuddy", summarizeWorkBuddyCandidate],
   ["croli-free", summarizeCroliFreeCandidate],
 ]);
 
@@ -306,6 +310,24 @@ export function createDefaultProviderEntries(options = {}) {
       driver: options.agentrouterDriver,
     },
     {
+      module: createMinimaxModule({
+        driver: options.minimaxDriver ?? createMinimaxDriver({
+          ...withRequestExecutor("minimax", options.minimax, requestExecutors),
+          ...(catalogLoaders.minimax ? { catalogLoader: catalogLoaders.minimax } : {}),
+        }),
+      }),
+      driver: options.minimaxDriver,
+    },
+    {
+      module: createWorkBuddyModule({
+        driver: options.workbuddyDriver ?? createWorkBuddyDriver({
+          ...withRequestExecutor("workbuddy", options.workbuddy, requestExecutors),
+          ...(catalogLoaders.workbuddy ? { catalogLoader: catalogLoaders.workbuddy } : {}),
+        }),
+      }),
+      driver: options.workbuddyDriver,
+    },
+    {
       module: createCroliFreeModule({
         driver: options.croliFreeDriver ?? createCroliFreeDriver({
           ...withRequestExecutor("croli-free", options.croliFree, requestExecutors),
@@ -454,6 +476,9 @@ export class DockyardRuntime {
         }
         if (stored.defaultAccountId && pool.get(stored.defaultAccountId)) {
           pool.setDefaultAccount(stored.defaultAccountId);
+        }
+        if (!pool.getDefaultAccountId() && pool.list().length === 1) {
+          pool.setDefaultAccount(pool.list()[0].accountId);
         }
         this.#entries.set(providerId, { ...entry, pool });
         // A DSH host may already have mounted a provider module before the
@@ -716,6 +741,9 @@ export class DockyardRuntime {
       try {
         rawAccount = await entry.module.importAccount(candidate, providerContext(this));
         entry.pool.upsert(rawAccount, { resetHealth: true });
+        if (!entry.pool.getDefaultAccountId() && rawAccount?.accountId) {
+          entry.pool.setDefaultAccount(rawAccount.accountId);
+        }
         await this.#saveState([providerId]);
       } catch (error) {
         restorePoolSnapshot(entry.pool, before);
@@ -748,6 +776,9 @@ export class DockyardRuntime {
         const importable = rawAccounts.filter((account) => account?.accountId);
         if (importable.length === 0) throw new Error("OAuth source did not contain an importable account");
         for (const account of importable) entry.pool.upsert(account, { resetHealth: true });
+        if (!entry.pool.getDefaultAccountId() && importable[0]?.accountId) {
+          entry.pool.setDefaultAccount(importable[0].accountId);
+        }
         await this.#saveState([providerId]);
         return {
           accounts: importable.map((account) => entry.pool.get(account.accountId)),

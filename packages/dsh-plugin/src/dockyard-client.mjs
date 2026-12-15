@@ -460,6 +460,7 @@ function providerFromSnapshot(snapshot, providerId) {
 function providerDisplayName(providerId, manifest, t) {
   if (providerId === "antigravity") return "Antigravity";
   if (providerId === "minimax" || providerId === "minimax-cn") return "MiniMax";
+  if (providerId === "workbuddy") return "WorkBuddy";
   if (providerId === "deepseek" || providerId === "deepseek-official") return "DeepSeek";
   if (providerId === "openrouter") return "OpenRouter";
   if (providerId === "openrouter-free") return "OpenRouter Free";
@@ -2177,6 +2178,7 @@ function DockyardPopup({ providerId, provider, directory, modelDirectories, dire
         : text(t, "status.providerOAuthQuota")))),
     h("div", { className: "dockyard-dsh-popup-scroll" },
       providerId === "antigravity" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.antigravityNote")) : null,
+      providerId === "workbuddy" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.workbuddyNote")) : null,
       h("div", { className: "dockyard-dsh-toolbar" },
         h("button", { type: "button", className: "dockyard-dsh-action", disabled: busy, onClick: onOpenOverview }, text(t, "subscription.all")),
         h("button", { type: "button", className: "dockyard-dsh-action dockyard-dsh-action-primary", disabled: busy, onClick: () => controller.refresh(providerId) }, controlState.action === "refresh" ? text(t, "status.refreshing") : text(t, "native.refresh")),
@@ -2225,7 +2227,9 @@ function DockyardPopup({ providerId, provider, directory, modelDirectories, dire
                 // address travels with the token (the only way this works on
                 // a machine where Croli runs elsewhere or discovery fails).
                 ? text(t, "native.pasteCroliProxy")
-                : text(t, "native.pasteApiKey"),
+                : providerId === "minimax"
+                  ? `${text(t, "native.pasteApiKey")} (sk-cp-...)`
+                  : text(t, "native.pasteApiKey"),
             autoComplete: "off",
             onChange: (event) => setApiKeyDraft(event.target.value),
           }),

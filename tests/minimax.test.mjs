@@ -1,0 +1,450 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import {
+  BUILTIN_MINIMAX_MODELS,
+  createMinimaxCatalogLoader,
+  createMinimaxDriver,
+  createMinimaxModule,
+  createMinimaxNativeExecutor,
+  discoverLocalMinimaxKeys,
+  discoverMinimaxKeysFromDshCredentials,
+  minimaxQuotaWindows,
+  parseMinimaxCatalog,
+  summarizeMinimaxCandidate,
+  buildMinimaxRequest,
+} from "../modules/provider-minimax/src/index.mjs";
+
+function sseBody(lines) {
+  return new ReadableStream({
+    start(controller) {
+      for (const line of lines) controller.enqueue(new TextEncoder().encode(line));
+      controller.close();
+    },
+  });
+}
+
+async function collect(stream) {
+  const events = [];
+  for await (const event of stream) events.push(event);
+  return events;
+}
+
+function memorySecretStore() {
+  const data = new Map();
+  return {
+    data,
+    async write(ref, value) {
+      data.set(ref, value);
+      return ref;
+    },
+    async read(ref) {
+      return data.get(ref);
+    },
+  };
+}
+
+function jsonResponse(body, { status = 200 } = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+test("minimax is an API-key subscription provider with catalog and quota", () => {
+  const manifest = createMinimaxModule().manifest;
+  assert.equal(manifest.id, "minimax");
+  assert.equal(manifest.displayName, "MiniMax");
+  for (const capability of ["api_key_auth", "catalog", "quota", "invoke", "stream"]) {
+    assert.ok(manifest.capabilities.includes(capability), capability);
+  }
+});
+
+test("the live model list keeps the display name and limits of known models", async () => {
+  let requestedUrl = null;
+  let authHeader = null;
+  const loader = createMinimaxCatalogLoader({
+    env: {},
+    fetchImpl: async (url, init) => {
+      requestedUrl = url;
+      authHeader = init.headers.authorization;
+      return jsonResponse({
+        object: "list",
+        data: [
+          { id: "DeepSeek-Flash" },
+          { id: "MiniMax-M4" },
+          { id: "brand-new-model" },
+        ],
+      });
+    },
+  });
+
+  const catalog = await loader({ credential: { apiKey: "sk-cp-test" }, force: true });
+  assert.equal(requestedUrl, "https://api.minimaxi.com/v1/models");
+  assert.equal(authHeader, "Bearer sk-cp-test");
+  assert.equal(catalog.source, "minimax_live_catalog");
+  const byId = new Map(catalog.models.map((model) => [model.id, model]));
+  assert.equal(byId.get("DeepSeek-Flash").name, "DeepSeek-Flash-1214");
+  assert.equal(byId.get("DeepSeek-Flash").contextWindow, 1_000_000);
+  assert.equal(byId.get("DeepSeek-Flash").maxTokens, 128_000);
+  assert.deepEqual(byId.get("DeepSeek-Flash").inputModalities, ["text", "image"]);
+  assert.equal(byId.get("DeepSeek-Flash").reasoning.defaultEffort, "medium");
+  // A future model still appears; sparse API metadata falls back safely.
+  assert.equal(byId.get("brand-new-model").contextWindow, 128_000);
+  assert.equal(byId.get("brand-new-model").reasoning, undefined);
+});
+
+test("explicit live capacities override the built-in metadata", () => {
+  const parsed = parseMinimaxCatalog({
+    data: [{ id: "DeepSeek-Flash", context_length: 500_000, max_output_tokens: 64_000 }],
+  });
+  assert.equal(parsed.models[0].contextWindow, 500_000);
+  assert.equal(parsed.models[0].maxTokens, 64_000);
+  assert.equal(parsed.models[0].name, "DeepSeek-Flash-1214");
+});
+
+test("the catalog falls back to advertised models without a key", async () => {
+  const loader = createMinimaxCatalogLoader({
+    env: {},
+    fetchImpl: async () => {
+      throw new Error("no key");
+    },
+  });
+  const catalog = await loader({ credential: null });
+  assert.deepEqual(catalog.models.map((model) => model.id), BUILTIN_MINIMAX_MODELS.map((model) => model.id));
+  assert.equal(catalog.source, "minimax_builtin_catalog");
+  assert.match(catalog.diagnostics?.[0] ?? "", /尚未配置 MiniMax API Key/u);
+});
+
+test("a failed live catalog read degrades to the fallback with a diagnostic", async () => {
+  const loader = createMinimaxCatalogLoader({
+    env: {},
+    fetchImpl: async () => jsonResponse({ error: { message: "unauthorized" } }, { status: 401 }),
+  });
+  const catalog = await loader({ credential: { apiKey: "sk-cp-bad" }, force: true });
+  assert.equal(catalog.source, "minimax_builtin_catalog");
+  assert.match(catalog.diagnostics?.[0] ?? "", /实时模型目录读取失败/u);
+  assert.deepEqual(catalog.models.map((model) => model.id), BUILTIN_MINIMAX_MODELS.map((model) => model.id));
+});
+
+test("quota windows map the 5-hour and weekly percentages", () => {
+  const now = new Date("2026-12-15T04:00:00.000Z");
+  const windows = minimaxQuotaWindows({
+    model_remains: [
+      {
+        model_name: "general",
+        current_interval_status: 1,
+        current_interval_remaining_percent: 95,
+        end_time: 1797300000000,
+        current_weekly_status: 1,
+        current_weekly_remaining_percent: 86,
+        weekly_end_time: 1797782400000,
+      },
+      {
+        model_name: "video",
+        current_interval_status: 1,
+        current_interval_remaining_percent: 100,
+        current_weekly_status: 1,
+        current_weekly_remaining_percent: 100,
+      },
+    ],
+  }, { now });
+  assert.deepEqual(windows.map((window) => [window.id, window.remaining, window.limit, window.unit]), [
+    ["minimax:5h", 95, 100, "percent"],
+    ["minimax:weekly", 86, 100, "percent"],
+  ]);
+  assert.equal(windows[0].source, "minimax_token_plan");
+  assert.ok(windows[0].resetAt);
+  assert.equal(windows.find((window) => window.id === "minimax:weekly").primary, true);
+  assert.equal(windows.find((window) => window.id === "minimax:5h").primary, undefined);
+});
+
+test("no-limit windows are omitted and an exhausted window is zero", () => {
+  const windows = minimaxQuotaWindows({
+    model_remains: [{
+      model_name: "general",
+      current_interval_status: 3,
+      current_interval_remaining_percent: 100,
+      current_weekly_status: 2,
+      current_weekly_remaining_percent: null,
+    }],
+  });
+  assert.deepEqual(windows.map((window) => [window.id, window.remaining]), [["minimax:weekly", 0]]);
+  assert.deepEqual(minimaxQuotaWindows({ model_remains: [] }), []);
+});
+
+test("discovery reads the CN key from env and DSH credentials without duplicating", () => {
+  const home = mkdtempSync(join(tmpdir(), "dockyard-minimax-"));
+  mkdirSync(join(home, ".dsh"));
+  writeFileSync(join(home, ".dsh", ".credentials.yaml"), [
+    "version: 1",
+    "refs:",
+    "  MINIMAX_CN_API_KEY: sk-cp-from-disk-1234567890",
+    "  OTHER_KEY: other-secret",
+    "",
+  ].join("\n"));
+
+  const fromDisk = discoverLocalMinimaxKeys({ homeDir: home, env: {} });
+  assert.equal(fromDisk.length, 1);
+  assert.equal(fromDisk[0].apiKey, "sk-cp-from-disk-1234567890");
+  assert.equal(fromDisk[0].source, "dsh_credentials:MINIMAX_CN_API_KEY");
+
+  const both = discoverLocalMinimaxKeys({
+    homeDir: home,
+    env: { MINIMAX_CN_API_KEY: "sk-cp-from-env-1234567890" },
+  });
+  assert.equal(both.length, 2);
+
+  const duplicate = discoverLocalMinimaxKeys({
+    homeDir: home,
+    env: { MINIMAX_CN_API_KEY: "sk-cp-from-disk-1234567890" },
+  });
+  assert.equal(duplicate.length, 1);
+
+  const summary = summarizeMinimaxCandidate({
+    providerId: "minimax",
+    candidateId: "minimax:abc",
+    accountId: "minimax-abc",
+    displayName: "MiniMax Key (sk-cp-…890)",
+    email: null,
+    apiKey: "sk-cp-from-disk-1234567890",
+  });
+  assert.equal(summary.providerId, "minimax");
+  assert.ok(!JSON.stringify(summary).includes("sk-cp-from-disk"));
+});
+
+test("the block form of a DSH credential ref is accepted", () => {
+  const entries = discoverMinimaxKeysFromDshCredentials([
+    "refs:",
+    "  MINIMAX_CN_API_KEY:",
+    "    value: sk-cp-block-1234567890",
+    "",
+  ].join("\n"));
+  assert.deepEqual(entries, [{ ref: "MINIMAX_CN_API_KEY", apiKey: "sk-cp-block-1234567890" }]);
+});
+
+test("importSource stores the subscription key and masks it in the label", async () => {
+  const driver = createMinimaxDriver({ env: {}, fetchImpl: async () => { throw new Error("unused"); } });
+  const secretStore = memorySecretStore();
+  const [account] = await driver.importSource({ apiKey: "sk-cp-secret-1234567890" }, { secretStore });
+
+  assert.equal(account.providerId, "minimax");
+  assert.equal(account.auth.kind, "api_key");
+  assert.ok(account.accountId.startsWith("minimax-"));
+  assert.ok(!account.displayName.includes("sk-cp-secret-1234567890"));
+  assert.match(account.displayName, /^MiniMax Key \(/u);
+  const stored = await secretStore.read(account.auth.credentialRef);
+  assert.equal(stored.apiKey, "sk-cp-secret-1234567890");
+
+  const [second] = await driver.importSource({ apiKey: "sk-cp-secret-1234567890" }, { secretStore });
+  assert.equal(account.accountId, second.accountId);
+  await assert.rejects(() => driver.importSource({ apiKey: "   " }, { secretStore }), /MiniMax API Key/u);
+});
+
+test("getQuota uses the stored key against the token-plan endpoint", async () => {
+  let requestedUrl = null;
+  let authHeader = null;
+  const driver = createMinimaxDriver({
+    env: {},
+    fetchImpl: async (url, init) => {
+      requestedUrl = url;
+      authHeader = init.headers.authorization;
+      return jsonResponse({
+        model_remains: [{
+          model_name: "general",
+          current_interval_status: 1,
+          current_interval_remaining_percent: 95,
+          end_time: 1797300000000,
+          current_weekly_status: 1,
+          current_weekly_remaining_percent: 86,
+          weekly_end_time: 1797782400000,
+        }],
+        base_resp: { status_code: 0, status_msg: "success" },
+      });
+    },
+  });
+  const secretStore = memorySecretStore();
+  const [account] = await driver.importSource({ apiKey: "sk-cp-quota-1234567890" }, { secretStore });
+
+  const result = await driver.getQuota(account, { secretStore });
+  assert.equal(requestedUrl, "https://api.minimaxi.com/v1/token_plan/remains");
+  assert.equal(authHeader, "Bearer sk-cp-quota-1234567890");
+  assert.equal(result.quota.windows.length, 2);
+  // The weekly window gates the flagship M4/DeepSeek usage, so it is the
+  // account-level remaining value; the 5-hour window still renders alongside.
+  assert.equal(result.quota.remaining, 86);
+  assert.equal(result.quota.limit, 100);
+  assert.equal(result.resources.quotaSource, "minimax_token_plan");
+});
+
+test("getQuota marks an unauthorized key as an authentication failure", async () => {
+  const driver = createMinimaxDriver({
+    env: {},
+    fetchImpl: async () => jsonResponse({ error: { message: "invalid api key" } }, { status: 401 }),
+  });
+  const secretStore = memorySecretStore();
+  const [account] = await driver.importSource({ apiKey: "sk-cp-bad-1234567890" }, { secretStore });
+  await assert.rejects(() => driver.getQuota(account, { secretStore }), (error) => {
+    assert.equal(error.status, 401);
+    assert.equal(error.authExpired, true);
+    return true;
+  });
+});
+
+test("the request carries reasoning effort and disables thinking for compaction", async () => {
+  const request = {
+    model: "MiniMax-M4",
+    system: "be brief",
+    messages: [
+      { role: "user", content: "hi" },
+      {
+        role: "assistant",
+        content: [{ type: "tool-call", id: "call_1", name: "echo", arguments: { text: "hi" } }],
+      },
+      { role: "tool", toolCallId: "call_1", content: "ok" },
+    ],
+    tools: [{ name: "echo", description: "echo", parameters: { type: "object", properties: { text: { type: "string" } } } }],
+    reasoningEffort: "xhigh",
+    maxTokens: 2048,
+  };
+  const body = await buildMinimaxRequest(request);
+  assert.equal(body.model, "MiniMax-M4");
+  assert.equal(body.stream, true);
+  assert.deepEqual(body.stream_options, { include_usage: true });
+  assert.equal(body.reasoning_effort, "xhigh");
+  assert.equal(body.max_tokens, 2048);
+  assert.equal(body.messages[0].role, "system");
+  assert.equal(body.messages[2].tool_calls[0].function.name, "echo");
+  assert.equal(body.messages[3].role, "tool");
+  assert.equal(body.tools[0].function.name, "echo");
+
+  const compact = await buildMinimaxRequest({
+    model: "MiniMax-M4",
+    messages: [{ role: "user", content: "summarize" }],
+    thinking: false,
+    reasoningEffort: "minimal",
+  });
+  assert.deepEqual(compact.thinking, { type: "disabled" });
+  assert.equal(compact.reasoning_effort, undefined);
+});
+
+test("the executor streams reasoning, text, tool calls and usage", async () => {
+  let sentBody = null;
+  const chunks = [
+    { choices: [{ delta: { reasoning_content: "think" } }] },
+    { choices: [{ delta: { content: "hi" } }] },
+    {
+      choices: [{
+        delta: {
+          tool_calls: [{ index: 0, id: "call_1", function: { name: "echo", arguments: '{"text":' } }],
+        },
+      }],
+    },
+    { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '"hi"}' } }] } }] },
+    { choices: [{ finish_reason: "tool_calls", delta: {} }] },
+    { choices: [], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } },
+  ];
+  const executor = createMinimaxNativeExecutor({
+    env: {},
+    fetchImpl: async (_url, init) => {
+      sentBody = JSON.parse(init.body);
+      return new Response(sseBody([
+        ...chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`),
+        "data: [DONE]\n\n",
+      ]), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+
+  const events = await collect(await executor({
+    request: {
+      model: "DeepSeek-Flash",
+      messages: [{ role: "user", content: "hi" }],
+      reasoningEffort: "high",
+    },
+    credential: { apiKey: "sk-cp-test" },
+  }));
+
+  assert.equal(sentBody.reasoning_effort, "high");
+  assert.deepEqual(sentBody.stream_options, { include_usage: true });
+  assert.ok(events.some((event) => event.type === "reasoning-delta" && event.text === "think"));
+  assert.ok(events.some((event) => event.type === "text-delta" && event.text === "hi"));
+  const toolEnd = events.find((event) => event.type === "block-end" && event.block?.type === "tool-call");
+  assert.equal(toolEnd.block.id, "call_1");
+  assert.equal(toolEnd.block.name, "echo");
+  assert.equal(toolEnd.block.arguments, '{"text":"hi"}');
+  const usage = events.find((event) => event.type === "usage");
+  assert.deepEqual(usage.usage, { inputTokens: 10, outputTokens: 5, totalTokens: 15 });
+  assert.deepEqual(events.at(-1), { type: "finish", reason: { kind: "tool-calls" } });
+});
+
+test("DSH image attachments are resolved into data URLs", async () => {
+  let sentBody = null;
+  const executor = createMinimaxNativeExecutor({
+    env: {},
+    fetchImpl: async (_url, init) => {
+      sentBody = JSON.parse(init.body);
+      return new Response(sseBody([
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "red" } }] })}\n\n`,
+        `data: ${JSON.stringify({ choices: [{ finish_reason: "stop", delta: {} }] })}\n\n`,
+        "data: [DONE]\n\n",
+      ]), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  const bytes = Uint8Array.from([137, 80, 78, 71]);
+  let seenRef = null;
+  const attachments = {
+    async readImage(ref) {
+      seenRef = ref;
+      return { ref, data: bytes };
+    },
+  };
+  await collect(await executor({
+    request: {
+      model: "MiniMax-M4",
+      messages: [{ role: "user", content: [
+        { type: "text", text: "what colour?" },
+        {
+          type: "image",
+          attachment: { attachmentId: "att_1", mediaType: "image/png", bytes: 4, width: 1, height: 1 },
+        },
+      ] }],
+    },
+    credential: { apiKey: "sk-cp-test" },
+    attachments,
+  }));
+
+  assert.equal(seenRef.attachmentId, "att_1");
+  const userContent = sentBody.messages.find((message) => message.role === "user").content;
+  const imagePart = userContent.find((part) => part.type === "image_url");
+  assert.ok(imagePart);
+  assert.equal(imagePart.image_url.url, `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`);
+});
+
+test("the executor requires a key and reports an unauthorized request", async () => {
+  const noKey = createMinimaxNativeExecutor({ env: {}, fetchImpl: async () => { throw new Error("unused"); } });
+  await assert.rejects(
+    () => collect(noKey({ request: { model: "MiniMax-M4", messages: [] } })),
+    (error) => error.code === "AUTH_REQUIRED",
+  );
+
+  const unauthorized = createMinimaxNativeExecutor({
+    env: {},
+    fetchImpl: async () => jsonResponse({ error: { message: "invalid api key" } }, { status: 401 }),
+  });
+  await assert.rejects(
+    () => collect(unauthorized({
+      request: { model: "MiniMax-M4", messages: [{ role: "user", content: "hi" }] },
+      credential: { apiKey: "sk-cp-bad" },
+    })),
+    (error) => error.status === 401 && error.authExpired === true,
+  );
+});
+
+test("the runtime registers minimax in its default provider list", async () => {
+  const { createDefaultProviderEntries } = await import("../packages/runtime/src/dockyard-runtime.mjs");
+  const entries = createDefaultProviderEntries({});
+  assert.ok(entries.some((entry) => entry.module.manifest.id === "minimax"));
+});
