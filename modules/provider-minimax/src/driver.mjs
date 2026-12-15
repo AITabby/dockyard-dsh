@@ -7,6 +7,8 @@ import { createAccountRecord, createQuotaSnapshot } from "../../../packages/core
 import { ValidationError } from "../../../packages/core/src/errors.mjs";
 import {
   assertSecureEndpointUrl,
+  beijingDayKey,
+  dailyCheckinDecision,
   fetchJson,
   redactError,
   resolveContextWindowFromModel,
@@ -470,10 +472,13 @@ export class MinimaxDriver {
     const now = context.now instanceof Date ? context.now : new Date();
     // MiniMax Code's daily check-in (a week of daily credits, more on days 4
     // and 7) belongs to the desktop app's own OAuth login, not to the Token
-    // Plan API key this provider uses. Read that local login and claim while
-    // today is still unclaimed — best-effort, it must never break a refresh.
+    // Plan API key this provider uses. It resets at 00:00 Beijing time, so the
+    // 5-minute quota refresh only checks on the first refresh after the date
+    // changes — once today is claimed, nothing else is sent that day.
+    const dayKey = beijingDayKey(now);
+    const previousCheckin = account?.resources?.checkin ?? null;
     let checkin = null;
-    if (this.minimaxCodeSessionsLoader) {
+    if (this.minimaxCodeSessionsLoader && dailyCheckinDecision(previousCheckin, now).action === "check") {
       try {
         const sessions = this.minimaxCodeSessionsLoader() ?? [];
         let session = sessions.find((item) => item?.region === "cn") ?? sessions[0] ?? null;
@@ -494,10 +499,14 @@ export class MinimaxDriver {
               session = { ...session, ...refreshed };
             } catch (error) {
               if (error?.authExpired) {
+                const nextCheckAt = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
                 checkin = {
                   active: false,
                   checkedIn: false,
                   claimed: false,
+                  dayKey,
+                  nextCheckAt,
+                  updatedAt: now.toISOString(),
                   error: redactError(error),
                 };
                 session = null;
@@ -514,13 +523,29 @@ export class MinimaxDriver {
             timeoutMs: Math.min(this.quotaTimeoutMs, 15_000),
             now,
           });
-          checkin = { ...status, updatedAt: now.toISOString() };
+          checkin = { ...status, dayKey, updatedAt: now.toISOString() };
+          if (!checkin.checkedIn) {
+            checkin.nextCheckAt = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
+          }
+        } else if (!checkin) {
+          checkin = {
+            active: false,
+            checkedIn: false,
+            claimed: false,
+            dayKey,
+            nextCheckAt: new Date(now.getTime() + 30 * 60 * 1000).toISOString(),
+            updatedAt: now.toISOString(),
+            error: "未找到 MiniMax Code 登录态，请先打开 MiniMax Code 登录",
+          };
         }
       } catch (error) {
         checkin = {
           active: false,
           checkedIn: false,
           claimed: false,
+          dayKey,
+          nextCheckAt: new Date(now.getTime() + 30 * 60 * 1000).toISOString(),
+          updatedAt: now.toISOString(),
           error: redactError(error),
         };
       }
@@ -530,7 +555,9 @@ export class MinimaxDriver {
         status: secret?.apiKey ? "healthy" : "expired",
         lastCheckedAt: now.toISOString(),
       },
-      ...(checkin ? { resources: { checkin } } : {}),
+      ...(checkin || previousCheckin
+        ? { resources: { checkin: checkin ?? previousCheckin } }
+        : {}),
     };
   }
 

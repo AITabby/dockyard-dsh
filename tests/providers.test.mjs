@@ -2840,3 +2840,33 @@ test("Claude catalog falls back to ids when the registry has no provider field",
   const catalog = await loader({});
   assert.deepEqual(catalog.models.map((model) => model.id), ["claude-opus-4-6"]);
 });
+
+test("daily check-in scheduling is per Beijing calendar day", async () => {
+  const { beijingDayKey, beijingNextMidnight, dailyCheckinDecision } = await import("../packages/providers/src/provider-utils.mjs");
+  const afternoon = new Date("2026-12-15T07:50:00Z"); // 15:50 in Beijing
+  assert.equal(beijingDayKey(afternoon), "2026-12-15");
+  // The reset happens at 00:00 Asia/Shanghai, i.e. 16:00 UTC.
+  assert.equal(beijingNextMidnight(afternoon).toISOString(), "2026-12-15T16:00:00.000Z");
+  assert.equal(beijingDayKey(new Date("2026-12-15T16:00:01Z")), "2026-12-16");
+
+  // Already claimed today: the 5-minute refresh must not call the API again.
+  assert.equal(dailyCheckinDecision({ checkedIn: true, dayKey: "2026-12-15", updatedAt: afternoon.toISOString() }, afternoon).action, "skip");
+  // Never checked today: check once.
+  assert.equal(dailyCheckinDecision(null, afternoon).action, "check");
+  // A previous day's state does not count for today.
+  assert.equal(dailyCheckinDecision({ checkedIn: true, dayKey: "2026-12-14" }, afternoon).action, "check");
+  // A failed attempt waits out its cooldown instead of retrying every refresh.
+  assert.equal(dailyCheckinDecision({
+    checkedIn: false,
+    dayKey: "2026-12-15",
+    updatedAt: afternoon.toISOString(),
+    nextCheckAt: new Date(afternoon.getTime() + 30 * 60_000).toISOString(),
+  }, afternoon).action, "skip");
+  // After the cooldown it retries.
+  assert.equal(dailyCheckinDecision({
+    checkedIn: false,
+    dayKey: "2026-12-15",
+    updatedAt: afternoon.toISOString(),
+    nextCheckAt: new Date(afternoon.getTime() + 30 * 60_000).toISOString(),
+  }, new Date(afternoon.getTime() + 31 * 60_000)).action, "check");
+});

@@ -5,6 +5,9 @@ import { createAccountRecord, createQuotaSnapshot } from "../../../packages/core
 import { ValidationError } from "../../../packages/core/src/errors.mjs";
 import {
   assertSecureEndpointUrl,
+  beijingDayKey,
+  beijingNextMidnight,
+  dailyCheckinDecision,
   fetchJson,
   redactError,
 } from "../../../packages/providers/src/provider-utils.mjs";
@@ -594,27 +597,67 @@ export class WorkBuddyDriver {
     }
     credential = await this.#ensureFreshCredential(account, credential, context);
 
+    // Check-in resets at 00:00 Beijing time. The periodic refresh runs every
+    // 5 minutes, but once today's check-in is done there is no reason to keep
+    // asking — only the first refresh after the Beijing date changes checks
+    // and claims again (a failed/inactive attempt retries after a cooldown).
+    const now = new Date();
+    const dayKey = beijingDayKey(now);
+    const previousCheckin = account?.resources?.checkin ?? null;
     let checkin = null;
-    try {
-      checkin = await claimWorkBuddyDailyCheckin({
-        session: credential,
-        endpoint: this.endpoint,
-        fetchImpl: this.fetchImpl,
-        timeoutMs: Math.min(this.timeoutMs, 20_000),
-      });
-    } catch (error) {
-      if (error?.status === 401 || error?.status === 403) {
-        try {
-          credential = await this.#ensureFreshCredential(account, credential, context, { force: true });
-          checkin = await claimWorkBuddyDailyCheckin({
-            session: credential,
-            endpoint: this.endpoint,
-            fetchImpl: this.fetchImpl,
-            timeoutMs: Math.min(this.timeoutMs, 20_000),
-          });
-        } catch {
-          checkin = null;
+    if (dailyCheckinDecision(previousCheckin, now).action === "check") {
+      try {
+        checkin = await claimWorkBuddyDailyCheckin({
+          session: credential,
+          endpoint: this.endpoint,
+          fetchImpl: this.fetchImpl,
+          timeoutMs: Math.min(this.timeoutMs, 20_000),
+        });
+      } catch (error) {
+        if (error?.status === 401 || error?.status === 403) {
+          try {
+            credential = await this.#ensureFreshCredential(account, credential, context, { force: true });
+            checkin = await claimWorkBuddyDailyCheckin({
+              session: credential,
+              endpoint: this.endpoint,
+              fetchImpl: this.fetchImpl,
+              timeoutMs: Math.min(this.timeoutMs, 20_000),
+            });
+          } catch {
+            checkin = null;
+          }
         }
+      }
+      if (checkin) {
+        const nextCheck = beijingNextMidnight(now);
+        checkin = {
+          active: checkin.active === true,
+          checkedIn: checkin.checkedIn === true,
+          claimed: checkin.claimed === true,
+          streakDays: checkin.streakDays ?? null,
+          dailyCredit: checkin.dailyCredit ?? null,
+          todayCredit: checkin.todayCredit ?? null,
+          dayKey,
+          updatedAt: now.toISOString(),
+        };
+        if (!checkin.checkedIn) {
+          // Not claimed today (inactive or claimable-but-refused): try again
+          // after a cooldown instead of on every 5-minute refresh.
+          const retryAt = new Date(now.getTime() + 30 * 60 * 1000);
+          checkin.nextCheckAt = (nextCheck && retryAt.getTime() > nextCheck.getTime() ? nextCheck : retryAt).toISOString();
+        }
+      } else {
+        // A failed attempt still records the day so the next refresh waits
+        // out the retry cooldown instead of hitting the endpoint every 5 min.
+        checkin = {
+          active: false,
+          checkedIn: false,
+          claimed: false,
+          dayKey,
+          nextCheckAt: new Date(now.getTime() + 30 * 60 * 1000).toISOString(),
+          updatedAt: now.toISOString(),
+          error: "签到查询失败，稍后重试",
+        };
       }
     }
 
@@ -631,17 +674,8 @@ export class WorkBuddyDriver {
     }
     const resources = {
       ...(result.resources ?? {}),
-      ...(checkin ? {
-        checkin: {
-          active: checkin.active === true,
-          checkedIn: checkin.checkedIn === true,
-          claimed: checkin.claimed === true,
-          streakDays: checkin.streakDays ?? null,
-          dailyCredit: checkin.dailyCredit ?? null,
-          todayCredit: checkin.todayCredit ?? null,
-          updatedAt: new Date().toISOString(),
-        },
-      } : {}),
+      ...(checkin ? { checkin } : {}),
+      ...(!checkin && previousCheckin ? { checkin: previousCheckin } : {}),
     };
     return {
       health: { status: "healthy", lastCheckedAt: new Date().toISOString() },

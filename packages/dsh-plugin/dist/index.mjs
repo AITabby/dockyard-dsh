@@ -1765,6 +1765,35 @@ function assertSecureEndpointUrl(value, label = "endpoint") {
   }
   return url.toString();
 }
+function beijingDayKey(value = /* @__PURE__ */ new Date()) {
+  const ms = value instanceof Date ? value.getTime() : typeof value === "number" ? value : Date.parse(String(value));
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms + 8 * 60 * 60 * 1e3).toISOString().slice(0, 10);
+}
+function beijingNextMidnight(value = /* @__PURE__ */ new Date()) {
+  const ms = value instanceof Date ? value.getTime() : typeof value === "number" ? value : Date.parse(String(value));
+  if (!Number.isFinite(ms)) return null;
+  const day = 24 * 60 * 60 * 1e3;
+  const dayStart = Math.floor((ms + 8 * 60 * 60 * 1e3) / day) * day - 8 * 60 * 60 * 1e3;
+  return new Date(dayStart + day);
+}
+function dailyCheckinDecision(existing, now = /* @__PURE__ */ new Date(), { retryMs = 30 * 60 * 1e3 } = {}) {
+  const dayKey = beijingDayKey(now);
+  if (existing && existing.checkedIn === true && existing.dayKey === dayKey) {
+    return { action: "skip", dayKey, existing };
+  }
+  if (existing && existing.dayKey === dayKey) {
+    const nextCheck = Date.parse(existing.nextCheckAt ?? "");
+    if (Number.isFinite(nextCheck) && now.getTime() < nextCheck) {
+      return { action: "skip", dayKey, existing };
+    }
+    const lastAttempt = Date.parse(existing.updatedAt ?? "");
+    if (!existing.nextCheckAt && Number.isFinite(lastAttempt) && now.getTime() - lastAttempt < retryMs) {
+      return { action: "skip", dayKey, existing };
+    }
+  }
+  return { action: "check", dayKey };
+}
 
 // packages/core/src/dsh-route.mjs
 function selectionContext(context, excludedIds) {
@@ -22787,8 +22816,10 @@ var MinimaxDriver = class {
   async refreshAccount(account, context = {}) {
     const secret = await this.#secretFor(account, context);
     const now = context.now instanceof Date ? context.now : /* @__PURE__ */ new Date();
+    const dayKey = beijingDayKey(now);
+    const previousCheckin = account?.resources?.checkin ?? null;
     let checkin = null;
-    if (this.minimaxCodeSessionsLoader) {
+    if (this.minimaxCodeSessionsLoader && dailyCheckinDecision(previousCheckin, now).action === "check") {
       try {
         const sessions = this.minimaxCodeSessionsLoader() ?? [];
         let session = sessions.find((item) => item?.region === "cn") ?? sessions[0] ?? null;
@@ -22806,10 +22837,14 @@ var MinimaxDriver = class {
               session = { ...session, ...refreshed };
             } catch (error) {
               if (error?.authExpired) {
+                const nextCheckAt = new Date(now.getTime() + 30 * 60 * 1e3).toISOString();
                 checkin = {
                   active: false,
                   checkedIn: false,
                   claimed: false,
+                  dayKey,
+                  nextCheckAt,
+                  updatedAt: now.toISOString(),
                   error: redactError(error)
                 };
                 session = null;
@@ -22824,13 +22859,29 @@ var MinimaxDriver = class {
             timeoutMs: Math.min(this.quotaTimeoutMs, 15e3),
             now
           });
-          checkin = { ...status, updatedAt: now.toISOString() };
+          checkin = { ...status, dayKey, updatedAt: now.toISOString() };
+          if (!checkin.checkedIn) {
+            checkin.nextCheckAt = new Date(now.getTime() + 30 * 60 * 1e3).toISOString();
+          }
+        } else if (!checkin) {
+          checkin = {
+            active: false,
+            checkedIn: false,
+            claimed: false,
+            dayKey,
+            nextCheckAt: new Date(now.getTime() + 30 * 60 * 1e3).toISOString(),
+            updatedAt: now.toISOString(),
+            error: "\u672A\u627E\u5230 MiniMax Code \u767B\u5F55\u6001\uFF0C\u8BF7\u5148\u6253\u5F00 MiniMax Code \u767B\u5F55"
+          };
         }
       } catch (error) {
         checkin = {
           active: false,
           checkedIn: false,
           claimed: false,
+          dayKey,
+          nextCheckAt: new Date(now.getTime() + 30 * 60 * 1e3).toISOString(),
+          updatedAt: now.toISOString(),
           error: redactError(error)
         };
       }
@@ -22840,7 +22891,7 @@ var MinimaxDriver = class {
         status: secret?.apiKey ? "healthy" : "expired",
         lastCheckedAt: now.toISOString()
       },
-      ...checkin ? { resources: { checkin } } : {}
+      ...checkin || previousCheckin ? { resources: { checkin: checkin ?? previousCheckin } } : {}
     };
   }
   async getQuota(account, context = {}) {
@@ -24313,27 +24364,59 @@ var WorkBuddyDriver = class {
       };
     }
     credential = await this.#ensureFreshCredential(account, credential, context);
+    const now = /* @__PURE__ */ new Date();
+    const dayKey = beijingDayKey(now);
+    const previousCheckin = account?.resources?.checkin ?? null;
     let checkin = null;
-    try {
-      checkin = await claimWorkBuddyDailyCheckin({
-        session: credential,
-        endpoint: this.endpoint,
-        fetchImpl: this.fetchImpl,
-        timeoutMs: Math.min(this.timeoutMs, 2e4)
-      });
-    } catch (error) {
-      if (error?.status === 401 || error?.status === 403) {
-        try {
-          credential = await this.#ensureFreshCredential(account, credential, context, { force: true });
-          checkin = await claimWorkBuddyDailyCheckin({
-            session: credential,
-            endpoint: this.endpoint,
-            fetchImpl: this.fetchImpl,
-            timeoutMs: Math.min(this.timeoutMs, 2e4)
-          });
-        } catch {
-          checkin = null;
+    if (dailyCheckinDecision(previousCheckin, now).action === "check") {
+      try {
+        checkin = await claimWorkBuddyDailyCheckin({
+          session: credential,
+          endpoint: this.endpoint,
+          fetchImpl: this.fetchImpl,
+          timeoutMs: Math.min(this.timeoutMs, 2e4)
+        });
+      } catch (error) {
+        if (error?.status === 401 || error?.status === 403) {
+          try {
+            credential = await this.#ensureFreshCredential(account, credential, context, { force: true });
+            checkin = await claimWorkBuddyDailyCheckin({
+              session: credential,
+              endpoint: this.endpoint,
+              fetchImpl: this.fetchImpl,
+              timeoutMs: Math.min(this.timeoutMs, 2e4)
+            });
+          } catch {
+            checkin = null;
+          }
         }
+      }
+      if (checkin) {
+        const nextCheck = beijingNextMidnight(now);
+        checkin = {
+          active: checkin.active === true,
+          checkedIn: checkin.checkedIn === true,
+          claimed: checkin.claimed === true,
+          streakDays: checkin.streakDays ?? null,
+          dailyCredit: checkin.dailyCredit ?? null,
+          todayCredit: checkin.todayCredit ?? null,
+          dayKey,
+          updatedAt: now.toISOString()
+        };
+        if (!checkin.checkedIn) {
+          const retryAt = new Date(now.getTime() + 30 * 60 * 1e3);
+          checkin.nextCheckAt = (nextCheck && retryAt.getTime() > nextCheck.getTime() ? nextCheck : retryAt).toISOString();
+        }
+      } else {
+        checkin = {
+          active: false,
+          checkedIn: false,
+          claimed: false,
+          dayKey,
+          nextCheckAt: new Date(now.getTime() + 30 * 60 * 1e3).toISOString(),
+          updatedAt: now.toISOString(),
+          error: "\u7B7E\u5230\u67E5\u8BE2\u5931\u8D25\uFF0C\u7A0D\u540E\u91CD\u8BD5"
+        };
       }
     }
     let result;
@@ -24349,17 +24432,8 @@ var WorkBuddyDriver = class {
     }
     const resources = {
       ...result.resources ?? {},
-      ...checkin ? {
-        checkin: {
-          active: checkin.active === true,
-          checkedIn: checkin.checkedIn === true,
-          claimed: checkin.claimed === true,
-          streakDays: checkin.streakDays ?? null,
-          dailyCredit: checkin.dailyCredit ?? null,
-          todayCredit: checkin.todayCredit ?? null,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        }
-      } : {}
+      ...checkin ? { checkin } : {},
+      ...!checkin && previousCheckin ? { checkin: previousCheckin } : {}
     };
     return {
       health: { status: "healthy", lastCheckedAt: (/* @__PURE__ */ new Date()).toISOString() },

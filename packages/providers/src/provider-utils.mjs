@@ -387,3 +387,48 @@ export function assertSecureEndpointUrl(value, label = "endpoint") {
   }
   return url.toString();
 }
+
+/**
+ * A calendar day in Beijing (UTC+8), the boundary MiniMax Code and WorkBuddy
+ * both use for their daily check-in. The panel resets at 00:00 Asia/Shanghai,
+ * so a check-in is "today's" only when the Beijing date matches.
+ */
+export function beijingDayKey(value = new Date()) {
+  const ms = value instanceof Date ? value.getTime() : (typeof value === "number" ? value : Date.parse(String(value)));
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** The next 00:00 Asia/Shanghai as a Date (the check-in panel's reset). */
+export function beijingNextMidnight(value = new Date()) {
+  const ms = value instanceof Date ? value.getTime() : (typeof value === "number" ? value : Date.parse(String(value)));
+  if (!Number.isFinite(ms)) return null;
+  const day = 24 * 60 * 60 * 1000;
+  const dayStart = Math.floor((ms + 8 * 60 * 60 * 1000) / day) * day - 8 * 60 * 60 * 1000;
+  return new Date(dayStart + day);
+}
+
+/**
+ * Decide whether a provider should contact the check-in API on this refresh.
+ * Check-in resets at 00:00 Beijing time, so once today's check-in is done the
+ * periodic quota refresh must not keep asking — one request per calendar day
+ * is enough. A failed/inactive attempt is retried only after a cooldown, so a
+ * 5-minute refresh loop never hammers the check-in endpoint either.
+ */
+export function dailyCheckinDecision(existing, now = new Date(), { retryMs = 30 * 60 * 1000 } = {}) {
+  const dayKey = beijingDayKey(now);
+  if (existing && existing.checkedIn === true && existing.dayKey === dayKey) {
+    return { action: "skip", dayKey, existing };
+  }
+  if (existing && existing.dayKey === dayKey) {
+    const nextCheck = Date.parse(existing.nextCheckAt ?? "");
+    if (Number.isFinite(nextCheck) && now.getTime() < nextCheck) {
+      return { action: "skip", dayKey, existing };
+    }
+    const lastAttempt = Date.parse(existing.updatedAt ?? "");
+    if (!existing.nextCheckAt && Number.isFinite(lastAttempt) && now.getTime() - lastAttempt < retryMs) {
+      return { action: "skip", dayKey, existing };
+    }
+  }
+  return { action: "check", dayKey };
+}

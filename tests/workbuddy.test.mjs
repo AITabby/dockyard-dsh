@@ -566,3 +566,41 @@ test("multi-sentence system and assistant lines are split for WorkBuddy channel 
   const assistant = body.messages.find((message) => message.role === "assistant");
   assert.equal(assistant.content, "Assistant one.\nAssistant two.");
 });
+
+test("refreshAccount skips the check-in API when today is already checked in", async () => {
+  const session = fakeSession();
+  const calls = [];
+  const driver = createWorkBuddyDriver({
+    sessionLoader: () => session,
+    fetchImpl: async (url) => {
+      calls.push(String(url));
+      if (String(url).endsWith("/billing/meter/get-user-resource-summary")) {
+        return jsonResponse({ code: 0, data: { TotalCredits: "300", Packages: [] } });
+      }
+      throw new Error(`unexpected ${url}`);
+    },
+  });
+  const secretStore = memorySecretStore();
+  const [account] = await driver.importSource(session, { secretStore });
+  const now = new Date();
+  const today = new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const already = {
+    ...account,
+    resources: {
+      checkin: {
+        active: true,
+        checkedIn: true,
+        claimed: false,
+        streakDays: 2,
+        dailyCredit: 100,
+        todayCredit: 100,
+        dayKey: today,
+        updatedAt: now.toISOString(),
+      },
+    },
+  };
+  const result = await driver.refreshAccount(already, { secretStore });
+  assert.equal(calls.filter((url) => url.includes("checkin")).length, 0);
+  assert.equal(result.resources.checkin.checkedIn, true);
+  assert.equal(result.resources.checkin.streakDays, 2);
+});

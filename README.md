@@ -27,7 +27,7 @@ Dockyard DSH 把多个官方 OAuth 授权和官方客户端会话接入 DeepSeek
 | **AgentRouter** | 面板粘贴 `sk-` Key；服务按客户端白名单放行，插件会声明受认可的 User-Agent | 官方 OpenAI 兼容端点，实时模型目录 |
 | **Hermes** | 本地会话文件，或在面板里粘贴 API Key | 原生流式 |
 | **OpenRouter Free** | 从 DSH 凭据或环境变量发现 API Key | 官方端点，`:free` 目录动态拉取 |
-| **MiniMax** | 面板粘贴 Token Plan / M Plan 订阅 API Key，或从 DSH Credentials / `MINIMAX_CN_API_KEY` 发现 | 官方 OpenAI 兼容流式；模型目录 `/v1/models`、套餐额度 `/v1/token_plan/remains` 实时拉取；每日签到读取本机 MiniMax Code 登录态自动领取 |
+| **MiniMax** | 面板粘贴 Token Plan / M Plan 订阅 API Key，或从 DSH Credentials / `MINIMAX_CN_API_KEY` 发现 | 官方 OpenAI 兼容流式；模型目录 `/v1/models`、套餐额度 `/v1/token_plan/remains` 实时拉取；每日签到读取本机 MiniMax Code 登录态，每个北京自然日自动领取一次 |
 | **WorkBuddy** | 扫描本机 WorkBuddy 桌面登录态（自动解密读取，支持令牌刷新） | 原生 OpenAI 兼容流式；实时模型目录、积分额度和每日签到 |
 
 官方客户端、CLI 或 OAuth 源缺失时，Dockyard 明确返回 `unavailable` / `degraded`；**不会用硬编码的账号、模型、版本、套餐或额度伪造可用结果**。
@@ -214,7 +214,7 @@ Dockyard DSH connects official OAuth authorizations and official client sessions
 | **AgentRouter** | Paste an `sk-` key; the service allows only known clients, so the plugin sends an accepted User-Agent | Official OpenAI-compatible endpoint, live model catalog |
 | **Hermes** | Local session file, or paste an API key in the panel | Native streaming |
 | **OpenRouter Free** | Discovers an API key from DSH credentials or the environment | Official endpoint, live `:free` catalog |
-| **MiniMax** | Paste a Token Plan / M Plan subscription API key, or discover it from DSH credentials / `MINIMAX_CN_API_KEY` | Official OpenAI-compatible streaming; live catalog from `/v1/models` and plan windows from `/v1/token_plan/remains`; daily check-in reads the local MiniMax Code login and claims automatically |
+| **MiniMax** | Paste a Token Plan / M Plan subscription API key, or discover it from DSH credentials / `MINIMAX_CN_API_KEY` | Official OpenAI-compatible streaming; live catalog from `/v1/models` and plan windows from `/v1/token_plan/remains`; daily check-in reads the local MiniMax Code login and claims once per Beijing calendar day |
 | **WorkBuddy** | Scans the local WorkBuddy desktop session (decrypted in place, with token refresh) | Native OpenAI-compatible streaming; live model catalog, credit quota and daily check-in |
 
 When an official client, CLI, or OAuth source is missing, Dockyard reports an explicit `unavailable` / `degraded` state. It never invents accounts, models, versions, plans, or quota values.

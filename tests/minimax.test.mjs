@@ -579,3 +579,44 @@ test("refreshAccount runs MiniMax Code check-in and stores the result in resourc
   assert.ok(result.resources.checkin.updatedAt);
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("refreshAccount skips the MiniMax Code check-in API when today is already checked in", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "minimax-skip-checkin-"));
+  try {
+    writeMinimaxCodeAuth(dir);
+    const calls = [];
+    const driver = createMinimaxDriver({
+      env: {},
+      homeDir: dir,
+      fetchImpl: async (url) => {
+        calls.push(String(url));
+        throw new Error(`unexpected ${url}`);
+      },
+    });
+    const secretStore = memorySecretStore();
+    const [account] = await driver.importSource({ apiKey: "sk-cp-skip-1234567890" }, { secretStore });
+    const now = new Date();
+    const today = new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const already = {
+      ...account,
+      resources: {
+        checkin: {
+          active: true,
+          checkedIn: true,
+          claimed: false,
+          streakDays: 3,
+          dailyCredit: 400,
+          todayCredit: 400,
+          dayKey: today,
+          updatedAt: now.toISOString(),
+        },
+      },
+    };
+    const result = await driver.refreshAccount(already, { secretStore });
+    assert.equal(calls.length, 0);
+    assert.equal(result.resources.checkin.checkedIn, true);
+    assert.equal(result.resources.checkin.streakDays, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
