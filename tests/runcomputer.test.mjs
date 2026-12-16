@@ -352,6 +352,87 @@ test("the executor streams reasoning, text, and tool calls and reports usage", a
   assert.equal(events.find((event) => event.type === "finish").reason.kind, "tool-calls");
 });
 
+test("the executor resolves DSH image attachments passed at the envelope root", async () => {
+  // The route invokes executors with { request, credential, attachments, signal }
+  // at the top level; reading attachments only from `context` made every image
+  // turn fail with "image attachment could not be resolved".
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  let sentBody = null;
+  const executor = createRuncomputerNativeExecutor({
+    env: {},
+    fetchImpl: async (_url, init) => {
+      sentBody = JSON.parse(init.body);
+      return new Response(sseBody([
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] })}\n\n`,
+        "data: [DONE]\n\n",
+      ]), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  let readRef = null;
+  const attachments = {
+    async readImage(ref) {
+      readRef = ref;
+      return { data: Buffer.from(png, "base64"), ref: { mediaType: "image/png" } };
+    },
+  };
+  const events = await collect(await executor({
+    request: {
+      model: "deepseek-v4.1-flash-1214-free",
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: "what is this" },
+          { type: "image", attachment: { attachmentId: "sha256:abc", mediaType: "image/png" } },
+        ],
+      }],
+    },
+    credential: { apiKey: "rc_test_key" },
+    attachments,
+  }));
+  assert.deepEqual(readRef, { attachmentId: "sha256:abc", mediaType: "image/png" });
+  const content = sentBody.messages[0].content;
+  assert.equal(content[0].text, "what is this");
+  assert.equal(content[1].type, "image_url");
+  assert.equal(content[1].image_url.url, `data:image/png;base64,${png}`);
+  assert.equal(events.find((event) => event.type === "finish").reason.kind, "stop");
+});
+
+test("the driver forwards DSH attachments from the invocation context", async () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  let sentBody = null;
+  const driver = createRuncomputerDriver({
+    env: {},
+    homeDir: "/nonexistent-runcomputer-home",
+    fetchImpl: async (_url, init) => {
+      sentBody = JSON.parse(init.body);
+      return new Response(sseBody([
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] })}\n\n`,
+        "data: [DONE]\n\n",
+      ]), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  const attachments = {
+    async readImage() {
+      return { data: Buffer.from(png, "base64"), ref: { mediaType: "image/png" } };
+    },
+  };
+  const stream = await driver.stream({
+    model: "deepseek-v4.1-flash-1214-free",
+    messages: [{
+      role: "user",
+      content: [{ type: "image", attachment: { attachmentId: "sha256:abc", mediaType: "image/png" } }],
+    }],
+  }, {
+    account: { accountId: "runcomputer-x", auth: { credentialRef: "ref" } },
+  }, {
+    secretStore: { async read() { return { apiKey: "rc_test_key" }; } },
+    attachments,
+  });
+  for await (const _event of stream) { /* drain */ }
+  assert.equal(sentBody.messages[0].content[0].type, "image_url");
+  assert.match(sentBody.messages[0].content[0].image_url.url, /^data:image\/png;base64,/u);
+});
+
 test("the executor refuses to send anything without a key", async () => {
   let called = false;
   const executor = createRuncomputerNativeExecutor({

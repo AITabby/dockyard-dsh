@@ -317,14 +317,31 @@ export function createRuncomputerNativeExecutor({
   fetchImpl = fetch,
 } = {}) {
   const safeEndpoint = validateNativeEndpoint(endpoint, { providerId: PROVIDER_ID });
-  const executor = async ({ request = {}, credential, context = {} } = {}) => {
+  const executor = async ({
+    request = {},
+    credential,
+    context = {},
+    // The route passes attachments and signal at the envelope's top level
+    // (as MiniMax and Command Code do). Accept both spellings so DSH's durable
+    // image references and cancellation reach the request instead of being
+    // dropped and failing with "image attachment could not be resolved".
+    attachments = null,
+    signal = null,
+  } = {}) => {
     const token = firstString(credential?.apiKey, credential?.access, env.RUNCOMPUTER_API_KEY);
     if (!token) {
       const error = nativeProviderError(PROVIDER_ID, "Runcomputer API Key 未配置，请在面板中粘贴 Key");
       error.code = "AUTH_REQUIRED";
       throw error;
     }
-    const body = await buildRuncomputerRequest(request, context);
+    const resolvedAttachments = attachments ?? context.attachments ?? request.attachments ?? null;
+    const resolvedSignal = signal ?? context.signal ?? request.signal ?? null;
+    const requestContext = {
+      ...context,
+      ...(resolvedAttachments ? { attachments: resolvedAttachments } : {}),
+      ...(resolvedSignal ? { signal: resolvedSignal } : {}),
+    };
+    const body = await buildRuncomputerRequest(request, requestContext);
     const response = await fetchNativeResponse(safeEndpoint, {
       method: "POST",
       headers: {
@@ -333,6 +350,7 @@ export function createRuncomputerNativeExecutor({
         accept: "text/event-stream",
       },
       body: JSON.stringify(body),
+      ...(resolvedSignal ? { signal: resolvedSignal } : {}),
     }, {
       providerId: PROVIDER_ID,
       timeoutMs,
