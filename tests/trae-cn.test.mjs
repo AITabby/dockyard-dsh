@@ -19,6 +19,10 @@ import {
   parseTraeCnCatalog,
   traeRequestError,
   mergeTraeCnRoster,
+  readTraeModelRoster,
+  readTraeUserPayIdentity,
+  TRAE_CN_MODEL_FUNCTIONS,
+  TRAE_CN_UNSUPPORTED_MODEL_IDS,
   readTraeCallback,
   readTraeCredits,
   signTraeDeviceProof,
@@ -386,6 +390,199 @@ test("a rejected sign-in is reported, not hidden behind an empty quota", async (
   };
   const context = { secretStore: { read: async () => ({ token: "stale", device: {} }) } };
   await assert.rejects(() => driver.getQuota(account, context), /重新登录/u);
+});
+
+test("the live roster requests every chat group, not only the default solo_coder one", async () => {
+  const requests = [];
+  const roster = await readTraeModelRoster({
+    credential: { token: "tok", uid: "1", device: { deviceId: "1", machineId: "m" } },
+    fetchImpl: async (url) => {
+      requests.push(String(url));
+      if (String(url).includes("functions=")) {
+        return new Response(JSON.stringify({
+          data: { list: [{ function: "solo_agent", models: [{
+            name: "deepseek-v4.1-flash-1214",
+            display_name: "DeepSeek-V4.1-Flash-1214",
+            multimodal: true,
+            context_window_tokens: { dev: 350000, max: 1064000 },
+            reasoning_effort_config: { support_thinking: true, options: ["light", "high", "extra_high"], default_level: "high" },
+            features: JSON.stringify({
+              access: { data: { identity_list: [0, 1, 2, 3, 5, 100] } },
+              consumption_rate: { enable: true, data: { rate: 0.12 } },
+              reasoning: { enable: true },
+            }),
+          }] }] },
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      throw new Error("unexpected default request");
+    },
+  });
+  assert.equal(requests.length, 1);
+  const query = new URL(requests[0]).searchParams.get("functions");
+  assert.equal(query, TRAE_CN_MODEL_FUNCTIONS.join(","));
+  const live = roster.get("deepseek-v4.1-flash-1214");
+  assert.equal(live.id, "deepseek-v4.1-flash-1214");
+  assert.equal(live.name, "DeepSeek-V4.1-Flash-1214");
+  assert.equal(live.contextWindow, 1_064_000);
+  assert.equal(live.multimodal, true);
+  assert.equal(live.reasoning, true);
+  assert.deepEqual(live.reasoningEfforts, ["light", "high", "extra_high"]);
+  assert.equal(live.defaultEffort, "high");
+  assert.deepEqual(live.allowedIdentities, [0, 1, 2, 3, 5, 100]);
+});
+
+test("a failed grouped roster request falls back to the bare default request", async () => {
+  const requests = [];
+  const roster = await readTraeModelRoster({
+    credential: { token: "tok", uid: "1", device: { deviceId: "1", machineId: "m" } },
+    fetchImpl: async (url) => {
+      requests.push(String(url));
+      if (String(url).includes("functions=")) {
+        return new Response("not found", { status: 404 });
+      }
+      return new Response(JSON.stringify({ data: { list: [{ function: "solo_coder", models: [{
+        name: "glm-5.3",
+        display_name: "GLM-5.3",
+        multimodal: false,
+        context_window_tokens: { dev: 200000, max: 200000 },
+      }] }] } }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  assert.equal(requests.length, 2);
+  assert.equal(roster.get("glm-5.3").contextWindow, 200_000);
+});
+
+test("a model the service refuses on the chat endpoint is left out of the roster", async () => {
+  const roster = await readTraeModelRoster({
+    credential: { token: "tok", uid: "1", device: { deviceId: "1", machineId: "m" } },
+    fetchImpl: async () => new Response(JSON.stringify({
+      data: { list: [{ function: "solo_agent", models: [
+        { name: "Kuka-T", display_name: "Coze-2.2-Turbo", multimodal: true },
+        { name: "deepseek-v4.1-flash-1214", display_name: "DeepSeek-V4.1-Flash-1214", multimodal: true },
+      ] }] },
+    }), { status: 200, headers: { "content-type": "application/json" } }),
+  });
+  assert.ok(TRAE_CN_UNSUPPORTED_MODEL_IDS.includes("kuka-t"));
+  assert.equal(roster.has("kuka-t"), false);
+  assert.equal(roster.has("deepseek-v4.1-flash-1214"), true);
+});
+
+test("the catalog appends models discovered live while keeping static order", () => {
+  const roster = new Map([
+    ["deepseek-v4.1-flash-1214", {
+      id: "deepseek-v4.1-flash-1214",
+      name: "DeepSeek-V4.1-Flash-1214",
+      contextWindow: 1_064_000,
+      multimodal: true,
+      reasoning: true,
+      reasoningExplicit: true,
+      reasoningEfforts: ["light", "high", "extra_high"],
+      defaultEffort: "high",
+      allowedIdentities: [0, 1, 2, 3, 5, 100],
+    }],
+    ["glm-5.4", {
+      id: "glm-5.4",
+      name: "GLM-5.4",
+      contextWindow: 1_064_000,
+      multimodal: true,
+      reasoning: true,
+      reasoningExplicit: true,
+      reasoningEfforts: ["light", "high", "extra_high"],
+      defaultEffort: "high",
+      allowedIdentities: [1, 2, 3, 5, 100],
+    }],
+  ]);
+  const merged = mergeTraeCnRoster(TRAE_CN_MODELS, roster, { identity: 0 });
+  const catalog = parseTraeCnCatalog(merged);
+  // Static rows stay first, so the picker's familiar ordering does not jump.
+  assert.equal(catalog.models[0].id, TRAE_CN_MODELS[0].id);
+  const added = catalog.models.find((model) => model.id === "deepseek-v4.1-flash-1214");
+  assert.ok(added, "the live-only model must be appended");
+  assert.equal(added.contextWindow, 1_064_000);
+  assert.deepEqual(added.inputModalities, ["text", "image"]);
+  assert.deepEqual(added.reasoning.efforts.map((effort) => effort.id), ["light", "high", "extra_high"]);
+  assert.equal(added.reasoning.defaultEffort, "high");
+  // A model whose identity gate excludes a Free account is kept but disabled
+  // instead of failing its first request with code 1005.
+  assert.equal(catalog.models.find((model) => model.id === "glm-5.4").unavailable, true);
+});
+
+test("an identity-gated static model keeps its live reasoning data and becomes unavailable", () => {
+  const roster = new Map([["kimi-k3", {
+    id: "kimi-k3",
+    name: "Kimi-K3",
+    contextWindow: 1_064_000,
+    multimodal: true,
+    reasoning: true,
+    reasoningExplicit: true,
+    reasoningEfforts: ["light", "high", "extra_high"],
+    defaultEffort: "high",
+    allowedIdentities: [1, 2, 3, 5, 100],
+  }]]);
+  const catalog = parseTraeCnCatalog(mergeTraeCnRoster(TRAE_CN_MODELS, roster, { identity: 0 }));
+  const kimi = catalog.models.find((model) => model.id === "kimi-k3");
+  assert.equal(kimi.unavailable, true);
+  assert.deepEqual(kimi.reasoning.efforts.map((effort) => effort.id), ["light", "high", "extra_high"]);
+});
+
+test("the live effort levels replace the static ones", () => {
+  const roster = new Map([["glm-5.3", {
+    id: "glm-5.3",
+    name: "GLM-5.3",
+    contextWindow: 1_064_000,
+    multimodal: false,
+    reasoning: true,
+    reasoningExplicit: true,
+    reasoningEfforts: ["light", "high"],
+    defaultEffort: "light",
+  }]]);
+  const catalog = parseTraeCnCatalog(mergeTraeCnRoster(TRAE_CN_MODELS, roster));
+  const glm = catalog.models.find((model) => model.id === "glm-5.3");
+  assert.deepEqual(glm.reasoning.efforts.map((effort) => effort.id), ["light", "high"]);
+  assert.equal(glm.reasoning.defaultEffort, "light");
+});
+
+test("a missing reasoning block in one group does not erase a static reasoning model", () => {
+  // `builder` omits reasoning_effort_config for models that `solo_agent` marks
+  // as reasoning; the merged entry must keep what the richer group said.
+  const roster = new Map([["kyiv", {
+    id: "kyiv",
+    name: "Kyiv",
+    reasoning: false,
+    reasoningExplicit: false,
+  }]]);
+  const staticModels = [{
+    id: "kyiv",
+    name: "Kyiv",
+    contextWindow: 200_000,
+    reasoning: { efforts: [{ id: "high", name: "High" }], defaultEffort: "high" },
+  }];
+  const merged = mergeTraeCnRoster(staticModels, roster);
+  assert.deepEqual(merged[0].reasoning.efforts.map((effort) => effort.id), ["high"]);
+});
+
+test("the account identity is read from the pay status endpoint", async () => {
+  let seen = null;
+  const identity = await readTraeUserPayIdentity({
+    credential: { token: "tok", uid: "1", device: { deviceId: "1234", machineId: "m" } },
+    fetchImpl: async (url, init) => {
+      seen = { url: String(url), body: JSON.parse(init.body), headers: init.headers };
+      return new Response(JSON.stringify({ user_pay_identity: 0, user_pay_identity_str: "Free" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+  assert.equal(identity, 0);
+  assert.match(seen.url, /\/trae\/api\/v1\/pay\/ide_user_pay_status/u);
+  assert.equal(seen.body.trae_client, "ide");
+  assert.equal(seen.body.device_id, "1234");
+});
+
+test("a plan-gated chat error says which plan is missing", () => {
+  const error = traeRequestError(200, JSON.stringify({ code: 1005, message: "", extra: "{\"plan\":5}" }));
+  assert.equal(error.code, "MODEL_REQUIRES_PLAN");
+  assert.match(error.message, /套餐/u);
 });
 
 test("the live roster lends real capacity, images and credit rate to the catalog", () => {

@@ -19901,6 +19901,15 @@ var TRAE_CN_MODELS = Object.freeze([
   }
 ]);
 var TRAE_CN_CHAT_FUNCTION = "chat_v3";
+var TRAE_CN_MODEL_FUNCTIONS = Object.freeze([
+  "solo_agent",
+  "solo_agent_lite",
+  "solo_coder",
+  "chat",
+  "builder",
+  "builder_v3"
+]);
+var TRAE_CN_UNSUPPORTED_MODEL_IDS = Object.freeze(["kuka-t"]);
 var digits = (count) => Array.from(
   { length: count },
   (_, index) => index === 0 ? randomInt(1, 10) : randomInt(0, 10)
@@ -20479,6 +20488,12 @@ function traeRequestError(status, detail = "") {
     error2.detail = detail.slice(0, 500);
     return error2;
   }
+  if (code === 1005) {
+    const error2 = new Error("\u5F53\u524D Trae CN \u5957\u9910\u4E0D\u652F\u6301\u8FD9\u4E2A\u6A21\u578B\uFF08code=1005\uFF09\uFF0C\u8BF7\u6362\u7528\u5176\u4ED6\u6A21\u578B\u6216\u5728 Trae \u5BA2\u6237\u7AEF\u5347\u7EA7\u5957\u9910");
+    error2.code = "MODEL_REQUIRES_PLAN";
+    error2.detail = detail.slice(0, 500);
+    return error2;
+  }
   const error = new Error(`Trae CN \u8BF7\u6C42\u5931\u8D25\uFF08HTTP ${status}\uFF09${code ? ` code=${code}` : ""}`);
   error.detail = detail.slice(0, 500);
   return error;
@@ -20563,6 +20578,9 @@ function createTraeNativeExecutor({
             } else if (code === 1001) {
               error.code = "AUTH_EXPIRED";
               error.status = 401;
+            } else if (code === 1005) {
+              error.message = "\u5F53\u524D Trae CN \u5957\u9910\u4E0D\u652F\u6301\u8FD9\u4E2A\u6A21\u578B\uFF08code=1005\uFF09\uFF0C\u8BF7\u6362\u7528\u5176\u4ED6\u6A21\u578B\u6216\u5728 Trae \u5BA2\u6237\u7AEF\u5347\u7EA7\u5957\u9910";
+              error.code = "MODEL_REQUIRES_PLAN";
             }
             error.detail = data;
             throw error;
@@ -20652,38 +20670,118 @@ async function readTraeCredits({ credential, site = TRAE_CN_SITE, fetchImpl = fe
     raw: payload
   };
 }
-async function readTraeModelRoster({ credential, site = TRAE_CN_SITE, fetchImpl = fetch, timeoutMs = 2e4 } = {}) {
-  const response = await fetchImpl(`${site.apiHost}/api/remote/v1/models`, {
-    method: "GET",
-    headers: traeHeaders(credential, { site, extra: { Accept: "application/json" } }),
-    signal: AbortSignal.timeout(timeoutMs)
-  });
-  if (!response.ok) {
-    const error = new Error(`Trae CN \u6A21\u578B\u76EE\u5F55\u8BFB\u53D6\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
-    error.status = response.status;
-    throw error;
+async function readTraeModelRoster({
+  credential,
+  site = TRAE_CN_SITE,
+  fetchImpl = fetch,
+  timeoutMs = 2e4,
+  functions = TRAE_CN_MODEL_FUNCTIONS
+} = {}) {
+  const list = Array.isArray(functions) && functions.length > 0 ? functions : TRAE_CN_MODEL_FUNCTIONS;
+  const headers = traeHeaders(credential, { site, extra: { Accept: "application/json" } });
+  const fetchGroups = async (query) => {
+    const response = await fetchImpl(`${site.apiHost}/api/remote/v1/models${query}`, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!response.ok) {
+      const error = new Error(`Trae CN \u6A21\u578B\u76EE\u5F55\u8BFB\u53D6\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+      error.status = response.status;
+      throw error;
+    }
+    const data = await response.json().catch(() => ({}));
+    return data?.data?.list ?? [];
+  };
+  let groups;
+  try {
+    groups = await fetchGroups(`?functions=${encodeURIComponent(list.join(","))}`);
+  } catch (error) {
+    if (list.length === 1) throw error;
+    groups = await fetchGroups("");
   }
-  const data = await response.json().catch(() => ({}));
-  const groups = data?.data?.list ?? [];
   const roster = /* @__PURE__ */ new Map();
   for (const group of groups) {
     for (const model2 of group?.models ?? []) {
       if (!model2?.name) continue;
+      if (TRAE_CN_UNSUPPORTED_MODEL_IDS.includes(String(model2.name).toLowerCase())) continue;
       const features = parseTraeFeatures(model2.features);
       const dev = Number(model2.context_window_tokens?.dev) || 0;
       const max = Number(model2.context_window_tokens?.max) || 0;
       const contextWindow = Math.max(dev, max);
-      roster.set(String(model2.name).toLowerCase(), {
+      const options = Array.isArray(model2.reasoning_effort_config?.options) ? model2.reasoning_effort_config.options.filter((value) => typeof value === "string" && value.length > 0) : [];
+      const supportsThinking = model2.reasoning_effort_config?.support_thinking;
+      const reasoningExplicit = Boolean(model2.reasoning_effort_config) || typeof features.reasoning?.enable === "boolean";
+      const reasoning = (supportsThinking === true || options.length > 0) && supportsThinking !== false && features.reasoning?.enable !== false;
+      const entry = {
         id: String(model2.name),
         name: model2.display_name ?? String(model2.name),
         ...contextWindow > 0 ? { contextWindow } : {},
         multimodal: model2.multimodal === true,
-        reasoning: features.reasoning?.enable !== false,
-        ...Number(features.consumption_rate?.data?.rate) > 0 ? { creditRate: Number(features.consumption_rate.data.rate) } : {}
-      });
+        reasoning,
+        reasoningExplicit,
+        ...reasoning && options.length > 0 ? {
+          reasoningEfforts: options,
+          ...typeof model2.reasoning_effort_config?.default_level === "string" && options.includes(model2.reasoning_effort_config.default_level) ? { defaultEffort: model2.reasoning_effort_config.default_level } : {}
+        } : {},
+        ...Number(features.consumption_rate?.data?.rate) > 0 ? { creditRate: Number(features.consumption_rate.data.rate) } : {},
+        // The IDE hides a model whose identity list excludes the account's
+        // `user_pay_identity`; the same check makes an unsupported plan show
+        // up as "unavailable" instead of failing on the first request.
+        ...Array.isArray(features.access?.data?.identity_list) ? { allowedIdentities: features.access.data.identity_list.filter((value) => typeof value === "number") } : {}
+      };
+      const key = String(model2.name).toLowerCase();
+      const existing = roster.get(key);
+      if (!existing) {
+        roster.set(key, entry);
+      } else {
+        roster.set(key, {
+          ...existing,
+          ...entry,
+          reasoningExplicit: existing.reasoningExplicit || entry.reasoningExplicit,
+          contextWindow: Math.max(existing.contextWindow ?? 0, entry.contextWindow ?? 0) || void 0,
+          multimodal: existing.multimodal || entry.multimodal,
+          reasoning: existing.reasoning || entry.reasoning,
+          reasoningEfforts: moreEfforts(existing.reasoningEfforts, entry.reasoningEfforts),
+          defaultEffort: existing.defaultEffort ?? entry.defaultEffort,
+          creditRate: existing.creditRate ?? entry.creditRate,
+          allowedIdentities: mergeIdentities(existing.allowedIdentities, entry.allowedIdentities)
+        });
+      }
     }
   }
   return roster;
+}
+async function readTraeUserPayIdentity({ credential, site = TRAE_CN_SITE, fetchImpl = fetch, timeoutMs = 1e4 } = {}) {
+  const response = await fetchImpl(
+    `${site.authHost}/trae/api/v1/pay/ide_user_pay_status?version_code=${encodeURIComponent(site.clientVersionCode)}&device_brand=${encodeURIComponent(site.brand)}`,
+    {
+      method: "POST",
+      headers: traeHeaders(credential, { site, extra: { Accept: "application/json" } }),
+      body: JSON.stringify({ trae_client: "ide", device_id: String(credential?.device?.deviceId ?? ""), Request: {} }),
+      signal: AbortSignal.timeout(timeoutMs)
+    }
+  );
+  if (!response.ok) {
+    const error = new Error(`Trae CN \u5957\u9910\u72B6\u6001\u8BFB\u53D6\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+    error.status = response.status;
+    throw error;
+  }
+  const data = await response.json().catch(() => ({}));
+  const identity = Number(data?.user_pay_identity);
+  return Number.isFinite(identity) ? identity : null;
+}
+function moreEfforts(a = [], b = []) {
+  const left = Array.isArray(a) ? a : [];
+  const right = Array.isArray(b) ? b : [];
+  if (left.length === 0) return right.length > 0 ? right : void 0;
+  if (right.length === 0) return left;
+  return right.length > left.length ? right : left;
+}
+function mergeIdentities(a, b) {
+  if (!Array.isArray(a)) return b;
+  if (!Array.isArray(b)) return a;
+  return [.../* @__PURE__ */ new Set([...a, ...b])];
 }
 function parseTraeFeatures(value) {
   if (!value) return {};
@@ -20743,25 +20841,66 @@ function parseTraeCnCatalog(models = TRAE_CN_MODELS) {
       ...model2.contextWindow ? { contextWindow: model2.contextWindow } : {},
       ...model2.maxTokens ? { maxTokens: model2.maxTokens } : {},
       ...model2.reasoning ? { reasoning: model2.reasoning } : {},
-      inputModalities: model2.inputModalities ?? ["text"]
+      inputModalities: model2.inputModalities ?? ["text"],
+      ...model2.unavailable === true ? { unavailable: true } : {}
     }))
   };
 }
-function mergeTraeCnRoster(models, roster) {
+var TRAE_CN_EFFORT_NAMES = Object.freeze({
+  light: "Light",
+  high: "High",
+  extra_high: "Extra High"
+});
+function traeReasoningFromRoster(live) {
+  const options = Array.isArray(live?.reasoningEfforts) ? live.reasoningEfforts.filter((id) => typeof id === "string" && id.length > 0) : [];
+  if (!live?.reasoning || options.length === 0) return void 0;
+  return {
+    efforts: options.map((id) => ({ id, name: TRAE_CN_EFFORT_NAMES[id] ?? id })),
+    defaultEffort: options.includes(live.defaultEffort) ? live.defaultEffort : options.find((id) => id === "high") ?? options[0]
+  };
+}
+function traeCnEntryFromLive(live) {
+  const contextWindow = Number(live?.contextWindow) > 0 ? Number(live.contextWindow) : void 0;
+  return {
+    id: live.id,
+    name: live.name ?? live.id,
+    ...contextWindow ? { contextWindow } : {},
+    inputModalities: live.multimodal ? ["text", "image"] : ["text"],
+    ...traeReasoningFromRoster(live) ? { reasoning: traeReasoningFromRoster(live) } : {}
+  };
+}
+function mergeTraeCnRoster(models, roster, { identity = null } = {}) {
   if (!roster || roster.size === 0) return models;
-  return models.map((model2) => {
+  const seen = /* @__PURE__ */ new Set();
+  const merged = models.map((model2) => {
     const live = roster.get(String(model2.id).toLowerCase());
+    seen.add(String(model2.id).toLowerCase());
     if (!live) return model2;
     const creditRate = live.creditRate && live.creditRate !== 1 ? ` (x${live.creditRate})` : "";
-    const merged = {
+    const reasoningAuthoritative = live.reasoningExplicit !== false;
+    const reasoning = reasoningAuthoritative ? traeReasoningFromRoster(live) : model2.reasoning;
+    const entry = {
       ...model2,
       name: `${live.name ?? model2.name}${creditRate}`,
-      contextWindow: live.contextWindow ?? model2.contextWindow,
+      ...live.contextWindow ? { contextWindow: live.contextWindow } : {},
       inputModalities: live.multimodal ? ["text", "image"] : ["text"]
     };
-    if (live.reasoning === false) delete merged.reasoning;
-    return merged;
+    if (reasoning) entry.reasoning = reasoning;
+    else delete entry.reasoning;
+    if (Array.isArray(live.allowedIdentities) && Number.isFinite(identity) && !live.allowedIdentities.includes(identity)) {
+      entry.unavailable = true;
+    }
+    return entry;
   });
+  for (const [key, live] of roster) {
+    if (seen.has(key)) continue;
+    const entry = traeCnEntryFromLive(live);
+    if (Array.isArray(live.allowedIdentities) && Number.isFinite(identity) && !live.allowedIdentities.includes(identity)) {
+      entry.unavailable = true;
+    }
+    merged.push(entry);
+  }
+  return merged;
 }
 var TraeCnSubscriptionDriver = class _TraeCnSubscriptionDriver {
   static #RENEW_WINDOW_MS = 24 * 60 * 60 * 1e3;
@@ -20931,7 +21070,19 @@ var TraeCnSubscriptionDriver = class _TraeCnSubscriptionDriver {
             site: this.site,
             fetchImpl: this.fetchImpl
           });
-          return parseTraeCnCatalog(mergeTraeCnRoster(TRAE_CN_MODELS, roster));
+          let identity = null;
+          if (roster.size > 0) {
+            try {
+              identity = await readTraeUserPayIdentity({
+                credential,
+                site: this.site,
+                fetchImpl: this.fetchImpl
+              });
+            } catch {
+              identity = null;
+            }
+          }
+          return parseTraeCnCatalog(mergeTraeCnRoster(TRAE_CN_MODELS, roster, { identity }));
         } catch {
         }
       }
@@ -21103,7 +21254,11 @@ function createTraeCnModule({ driver = {} } = {}) {
       "quota",
       "catalog",
       "invoke",
-      "stream"
+      "stream",
+      // Trae rotates its lineup (a new DeepSeek release appeared in the
+      // client while the old list was cached); opening the model panel
+      // should read the roster live instead of serving a stale catalog.
+      PROVIDER_BEHAVIOR_CAPABILITIES.FORCE_LIVE_CATALOG
     ],
     driver
   });

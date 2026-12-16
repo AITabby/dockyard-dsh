@@ -30,6 +30,7 @@ Dockyard DSH 把多个官方 OAuth 授权和官方客户端会话接入 DeepSeek
 | **OpenRouter Free** | 从 DSH 凭据或环境变量发现 API Key | 官方端点，`:free` 目录动态拉取 |
 | **MiniMax** | 面板粘贴 Token Plan / M Plan 订阅 API Key，或从 DSH Credentials / `MINIMAX_CN_API_KEY` 发现 | 官方 OpenAI 兼容流式；模型目录 `/v1/models`、套餐额度 `/v1/token_plan/remains` 实时拉取；每日签到读取本机 MiniMax Code 登录态，每个北京自然日自动领取一次 |
 | **WorkBuddy** | 扫描本机 WorkBuddy 桌面登录态（自动解密读取，支持令牌刷新） | 原生 OpenAI 兼容流式；实时模型目录、积分额度和每日签到 |
+| **Trae CN** | 官方授权页 OAuth 登录（本机回环回调） | 原生 `llm_utils_chat` 流式与工具调用；模型目录按 `solo_agent` / `solo_agent_lite` / `solo_coder` / `chat` / `builder` 等分组实时拉取，新模型自动出现，按账号套餐标记当前不可用的模型 |
 
 官方客户端、CLI 或 OAuth 源缺失时，Dockyard 明确返回 `unavailable` / `degraded`；**不会用硬编码的账号、模型、版本、套餐或额度伪造可用结果**。
 

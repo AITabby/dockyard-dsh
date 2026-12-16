@@ -11,6 +11,7 @@ import {
   exchangeTraeTokenByRefreshToken,
   readTraeCredits,
   readTraeModelRoster,
+  readTraeUserPayIdentity,
   startTraeSignIn,
 } from "./native-transport.mjs";
 
@@ -43,31 +44,87 @@ export function parseTraeCnCatalog(models = TRAE_CN_MODELS) {
       ...(model.maxTokens ? { maxTokens: model.maxTokens } : {}),
       ...(model.reasoning ? { reasoning: model.reasoning } : {}),
       inputModalities: model.inputModalities ?? ["text"],
+      ...(model.unavailable === true ? { unavailable: true } : {}),
     })),
   };
 }
 
+const TRAE_CN_EFFORT_NAMES = Object.freeze({
+  light: "Light",
+  high: "High",
+  extra_high: "Extra High",
+});
+
+function traeReasoningFromRoster(live) {
+  const options = Array.isArray(live?.reasoningEfforts)
+    ? live.reasoningEfforts.filter((id) => typeof id === "string" && id.length > 0)
+    : [];
+  if (!live?.reasoning || options.length === 0) return undefined;
+  return {
+    efforts: options.map((id) => ({ id, name: TRAE_CN_EFFORT_NAMES[id] ?? id })),
+    defaultEffort: options.includes(live.defaultEffort) ? live.defaultEffort : options.find((id) => id === "high") ?? options[0],
+  };
+}
+
+/** A model the live roster knows nothing about, or one only one side has. */
+export function traeCnEntryFromLive(live) {
+  const contextWindow = Number(live?.contextWindow) > 0 ? Number(live.contextWindow) : undefined;
+  return {
+    id: live.id,
+    name: live.name ?? live.id,
+    ...(contextWindow ? { contextWindow } : {}),
+    inputModalities: live.multimodal ? ["text", "image"] : ["text"],
+    ...(traeReasoningFromRoster(live) ? { reasoning: traeReasoningFromRoster(live) } : {}),
+  };
+}
+
 /**
- * The static table decides *which* ids exist (only ones proven against the chat
- * endpoint); the live roster decides what each one can actually do. Ids the
- * roster does not know keep the conservative floor.
+ * The static table seeds the order and the ids this provider has proven
+ * against the chat endpoint; the live roster is authoritative for capacity,
+ * modality, effort levels and — importantly — for new models the service just
+ * added. Those live-only ids are appended so a new release (`deepseek-v4.1-flash-1214`)
+ * shows up without a plugin update, and any id the roster gates by account
+ * identity is marked unavailable instead of failing on the first request.
  */
-export function mergeTraeCnRoster(models, roster) {
+export function mergeTraeCnRoster(models, roster, { identity = null } = {}) {
   if (!roster || roster.size === 0) return models;
-  return models.map((model) => {
+  const seen = new Set();
+  const merged = models.map((model) => {
     const live = roster.get(String(model.id).toLowerCase());
+    seen.add(String(model.id).toLowerCase());
     if (!live) return model;
     const creditRate = live.creditRate && live.creditRate !== 1 ? ` (x${live.creditRate})` : "";
-    const merged = {
+    // A group that simply omits `reasoning_effort_config` (`explicit: false`)
+    // carries no information; keep what a richer group or the static table
+    // says. `explicit: true` (or an older roster without the flag) is trusted.
+    const reasoningAuthoritative = live.reasoningExplicit !== false;
+    const reasoning = reasoningAuthoritative
+      ? traeReasoningFromRoster(live)
+      : model.reasoning;
+    const entry = {
       ...model,
       name: `${live.name ?? model.name}${creditRate}`,
-      contextWindow: live.contextWindow ?? model.contextWindow,
+      ...(live.contextWindow ? { contextWindow: live.contextWindow } : {}),
       inputModalities: live.multimodal ? ["text", "image"] : ["text"],
     };
-    // A model the roster marks as non-reasoning must not offer effort choices.
-    if (live.reasoning === false) delete merged.reasoning;
-    return merged;
+    if (reasoning) entry.reasoning = reasoning;
+    else delete entry.reasoning;
+    if (Array.isArray(live.allowedIdentities) && Number.isFinite(identity)
+      && !live.allowedIdentities.includes(identity)) {
+      entry.unavailable = true;
+    }
+    return entry;
   });
+  for (const [key, live] of roster) {
+    if (seen.has(key)) continue;
+    const entry = traeCnEntryFromLive(live);
+    if (Array.isArray(live.allowedIdentities) && Number.isFinite(identity)
+      && !live.allowedIdentities.includes(identity)) {
+      entry.unavailable = true;
+    }
+    merged.push(entry);
+  }
+  return merged;
 }
 
 export class TraeCnSubscriptionDriver {
@@ -257,7 +314,21 @@ export class TraeCnSubscriptionDriver {
             site: this.site,
             fetchImpl: this.fetchImpl,
           });
-          return parseTraeCnCatalog(mergeTraeCnRoster(TRAE_CN_MODELS, roster));
+          // The identity check is advisory: a failed lookup leaves every
+          // listed model selectable, as before.
+          let identity = null;
+          if (roster.size > 0) {
+            try {
+              identity = await readTraeUserPayIdentity({
+                credential,
+                site: this.site,
+                fetchImpl: this.fetchImpl,
+              });
+            } catch {
+              identity = null;
+            }
+          }
+          return parseTraeCnCatalog(mergeTraeCnRoster(TRAE_CN_MODELS, roster, { identity }));
         } catch {
           // A live-roster hiccup must not empty the model list.
         }

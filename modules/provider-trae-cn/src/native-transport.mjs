@@ -356,6 +356,29 @@ export const TRAE_CN_MODELS = Object.freeze([
 /** The IDE's chat function this provider asks through. */
 export const TRAE_CN_CHAT_FUNCTION = "chat_v3";
 
+/**
+ * The model groups the IDE asks for. Without a `functions` query the endpoint
+ * only answers `solo_coder` (12 models), which is why new agent models such as
+ * `deepseek-v4.1-flash-1214` stayed invisible. `solo_agent*` are the groups
+ * the chat picker shows; `chat`, `builder` and `builder_v3` cover older ids
+ * and ids that are only listed there. `solo_coder` stays as the fallback.
+ */
+export const TRAE_CN_MODEL_FUNCTIONS = Object.freeze([
+  "solo_agent",
+  "solo_agent_lite",
+  "solo_coder",
+  "chat",
+  "builder",
+  "builder_v3",
+]);
+
+/**
+ * Models the roster advertises but `llm_utils_chat` refuses with code 4001
+ * (`param is invalid`): Kuka-T is Coze-2.2-Turbo, which the IDE routes through a
+ * different provider. Listing it only produces a failing picker entry.
+ */
+export const TRAE_CN_UNSUPPORTED_MODEL_IDS = Object.freeze(["kuka-t"]);
+
 const digits = (count) => Array.from(
   { length: count },
   (_, index) => (index === 0 ? randomInt(1, 10) : randomInt(0, 10)),
@@ -1014,6 +1037,12 @@ export function traeRequestError(status, detail = "") {
     error.detail = detail.slice(0, 500);
     return error;
   }
+  if (code === 1005) {
+    const error = new Error("当前 Trae CN 套餐不支持这个模型（code=1005），请换用其他模型或在 Trae 客户端升级套餐");
+    error.code = "MODEL_REQUIRES_PLAN";
+    error.detail = detail.slice(0, 500);
+    return error;
+  }
   const error = new Error(`Trae CN 请求失败（HTTP ${status}）${code ? ` code=${code}` : ""}`);
   error.detail = detail.slice(0, 500);
   return error;
@@ -1123,6 +1152,9 @@ export function createTraeNativeExecutor({
             } else if (code === 1001) {
               error.code = "AUTH_EXPIRED";
               error.status = 401;
+            } else if (code === 1005) {
+              error.message = "当前 Trae CN 套餐不支持这个模型（code=1005），请换用其他模型或在 Trae 客户端升级套餐";
+              error.code = "MODEL_REQUIRES_PLAN";
             }
             error.detail = data;
             throw error;
@@ -1221,45 +1253,156 @@ export async function readTraeCredits({ credential, site = TRAE_CN_SITE, fetchIm
 
 /**
  * The model roster Trae CN serves to its own client: real context capacity,
- * whether the model takes images, and its credit multiplier. The IDE's local
- * manifests carry none of this, so the catalog reads it live and only trusts
- * the ids this provider has proven against the chat endpoint.
+ * whether the model takes images, its effort levels, plan gate and credit
+ * multiplier. The IDE's local manifests carry none of this, so the catalog
+ * reads every chat group live; ids the chat endpoint rejects are filtered in
+ * `TRAE_CN_UNSUPPORTED_MODEL_IDS`.
  */
-export async function readTraeModelRoster({ credential, site = TRAE_CN_SITE, fetchImpl = fetch, timeoutMs = 20_000 } = {}) {
-  const response = await fetchImpl(`${site.apiHost}/api/remote/v1/models`, {
-    method: "GET",
-    headers: traeHeaders(credential, { site, extra: { Accept: "application/json" } }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!response.ok) {
-    const error = new Error(`Trae CN 模型目录读取失败（HTTP ${response.status}）`);
-    error.status = response.status;
-    throw error;
+export async function readTraeModelRoster({
+  credential,
+  site = TRAE_CN_SITE,
+  fetchImpl = fetch,
+  timeoutMs = 20_000,
+  functions = TRAE_CN_MODEL_FUNCTIONS,
+} = {}) {
+  const list = Array.isArray(functions) && functions.length > 0 ? functions : TRAE_CN_MODEL_FUNCTIONS;
+  const headers = traeHeaders(credential, { site, extra: { Accept: "application/json" } });
+  // The endpoint takes the groups as one comma-separated `functions` value;
+  // repeated parameters are ignored and a bare request answers `solo_coder`
+  // only. Fall back to that bare request if the grouped query is refused, so
+  // an older server still yields its one group rather than an empty catalog.
+  const fetchGroups = async (query) => {
+    const response = await fetchImpl(`${site.apiHost}/api/remote/v1/models${query}`, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) {
+      const error = new Error(`Trae CN 模型目录读取失败（HTTP ${response.status}）`);
+      error.status = response.status;
+      throw error;
+    }
+    const data = await response.json().catch(() => ({}));
+    return data?.data?.list ?? [];
+  };
+  let groups;
+  try {
+    groups = await fetchGroups(`?functions=${encodeURIComponent(list.join(","))}`);
+  } catch (error) {
+    if (list.length === 1) throw error;
+    groups = await fetchGroups("");
   }
-  const data = await response.json().catch(() => ({}));
-  const groups = data?.data?.list ?? [];
+
   const roster = new Map();
   for (const group of groups) {
     for (const model of group?.models ?? []) {
       if (!model?.name) continue;
+      if (TRAE_CN_UNSUPPORTED_MODEL_IDS.includes(String(model.name).toLowerCase())) continue;
       const features = parseTraeFeatures(model.features);
       // `max` is what Max mode unlocks; `dev` is the plain default.
       const dev = Number(model.context_window_tokens?.dev) || 0;
       const max = Number(model.context_window_tokens?.max) || 0;
       const contextWindow = Math.max(dev, max);
-      roster.set(String(model.name).toLowerCase(), {
+      const options = Array.isArray(model.reasoning_effort_config?.options)
+        ? model.reasoning_effort_config.options.filter((value) => typeof value === "string" && value.length > 0)
+        : [];
+      const supportsThinking = model.reasoning_effort_config?.support_thinking;
+      // `reasoning` is only trustworthy when the response actually states it:
+      // older groups omit `reasoning_effort_config`, so a static row keeps its
+      // own capability rather than being erased by missing data.
+      const reasoningExplicit = Boolean(model.reasoning_effort_config)
+        || typeof features.reasoning?.enable === "boolean";
+      const reasoning = (supportsThinking === true || options.length > 0)
+        && supportsThinking !== false
+        && features.reasoning?.enable !== false;
+      const entry = {
         id: String(model.name),
         name: model.display_name ?? String(model.name),
         ...(contextWindow > 0 ? { contextWindow } : {}),
         multimodal: model.multimodal === true,
-        reasoning: features.reasoning?.enable !== false,
+        reasoning,
+        reasoningExplicit,
+        ...(reasoning && options.length > 0 ? {
+          reasoningEfforts: options,
+          ...(typeof model.reasoning_effort_config?.default_level === "string"
+            && options.includes(model.reasoning_effort_config.default_level)
+            ? { defaultEffort: model.reasoning_effort_config.default_level }
+            : {}),
+        } : {}),
         ...(Number(features.consumption_rate?.data?.rate) > 0
           ? { creditRate: Number(features.consumption_rate.data.rate) }
           : {}),
-      });
+        // The IDE hides a model whose identity list excludes the account's
+        // `user_pay_identity`; the same check makes an unsupported plan show
+        // up as "unavailable" instead of failing on the first request.
+        ...(Array.isArray(features.access?.data?.identity_list)
+          ? { allowedIdentities: features.access.data.identity_list.filter((value) => typeof value === "number") }
+          : {}),
+      };
+      const key = String(model.name).toLowerCase();
+      const existing = roster.get(key);
+      if (!existing) {
+        roster.set(key, entry);
+      } else {
+        // A model listed by several groups (e.g. `solo_agent` and
+        // `solo_agent_lite`) keeps the most capable entry: the widest window,
+        // the multimodal view and the group that offers more reasoning levels.
+        roster.set(key, {
+          ...existing,
+          ...entry,
+          reasoningExplicit: existing.reasoningExplicit || entry.reasoningExplicit,
+          contextWindow: Math.max(existing.contextWindow ?? 0, entry.contextWindow ?? 0) || undefined,
+          multimodal: existing.multimodal || entry.multimodal,
+          reasoning: existing.reasoning || entry.reasoning,
+          reasoningEfforts: moreEfforts(existing.reasoningEfforts, entry.reasoningEfforts),
+          defaultEffort: existing.defaultEffort ?? entry.defaultEffort,
+          creditRate: existing.creditRate ?? entry.creditRate,
+          allowedIdentities: mergeIdentities(existing.allowedIdentities, entry.allowedIdentities),
+        });
+      }
     }
   }
   return roster;
+}
+
+/**
+ * The account identity Trae's model gate compares against each model's
+ * `access.data.identity_list` (0 = Free). One small POST; when it fails the
+ * catalog simply does not mark models unavailable.
+ */
+export async function readTraeUserPayIdentity({ credential, site = TRAE_CN_SITE, fetchImpl = fetch, timeoutMs = 10_000 } = {}) {
+  const response = await fetchImpl(
+    `${site.authHost}/trae/api/v1/pay/ide_user_pay_status?version_code=${encodeURIComponent(site.clientVersionCode)}&device_brand=${encodeURIComponent(site.brand)}`,
+    {
+      method: "POST",
+      headers: traeHeaders(credential, { site, extra: { Accept: "application/json" } }),
+      body: JSON.stringify({ trae_client: "ide", device_id: String(credential?.device?.deviceId ?? ""), Request: {} }),
+      signal: AbortSignal.timeout(timeoutMs),
+    },
+  );
+  if (!response.ok) {
+    const error = new Error(`Trae CN 套餐状态读取失败（HTTP ${response.status}）`);
+    error.status = response.status;
+    throw error;
+  }
+  const data = await response.json().catch(() => ({}));
+  const identity = Number(data?.user_pay_identity);
+  return Number.isFinite(identity) ? identity : null;
+}
+
+function moreEfforts(a = [], b = []) {
+  const left = Array.isArray(a) ? a : [];
+  const right = Array.isArray(b) ? b : [];
+  if (left.length === 0) return right.length > 0 ? right : undefined;
+  if (right.length === 0) return left;
+  return right.length > left.length ? right : left;
+}
+
+function mergeIdentities(a, b) {
+  if (!Array.isArray(a)) return b;
+  if (!Array.isArray(b)) return a;
+  // The visible model must be offered to every identity that can use any copy.
+  return [...new Set([...a, ...b])];
 }
 
 function parseTraeFeatures(value) {
