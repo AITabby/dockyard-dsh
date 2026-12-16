@@ -37,6 +37,7 @@ import { createAgentRouterDriver, createAgentRouterModule, summarizeAgentRouterC
 import { createMinimaxDriver, createMinimaxModule, summarizeMinimaxCandidate } from "../../../modules/provider-minimax/src/index.mjs";
 import { createWorkBuddyDriver, createWorkBuddyModule, summarizeWorkBuddyCandidate } from "../../../modules/provider-workbuddy/src/index.mjs";
 import { createCroliFreeDriver, createCroliFreeModule, summarizeCroliFreeCandidate } from "../../../modules/provider-croil-free/src/index.mjs";
+import { createRuncomputerDriver, createRuncomputerModule, summarizeRuncomputerCandidate } from "../../../modules/provider-runcomputer/src/index.mjs";
 import { redactError } from "../../providers/src/provider-utils.mjs";
 
 const candidateSummarizers = new Map([
@@ -55,6 +56,7 @@ const candidateSummarizers = new Map([
   ["minimax", summarizeMinimaxCandidate],
   ["workbuddy", summarizeWorkBuddyCandidate],
   ["croli-free", summarizeCroliFreeCandidate],
+  ["runcomputer", summarizeRuncomputerCandidate],
 ]);
 
 // Official provider CLIs may need a network round-trip to rotate OAuth
@@ -344,6 +346,15 @@ export function createDefaultProviderEntries(options = {}) {
         }),
       }),
       driver: options.traeCnDriver,
+    },
+    {
+      module: createRuncomputerModule({
+        driver: options.runcomputerDriver ?? createRuncomputerDriver({
+          ...withRequestExecutor("runcomputer", options.runcomputer, requestExecutors),
+          ...(catalogLoaders.runcomputer ? { catalogLoader: catalogLoaders.runcomputer } : {}),
+        }),
+      }),
+      driver: options.runcomputerDriver,
     },
   ];
 }

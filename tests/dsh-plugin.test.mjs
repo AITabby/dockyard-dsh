@@ -164,3 +164,79 @@ test("root install entry and published subpackage declare the same dependencies 
   assert.deepEqual(root.dsh.client.inject, published.dsh.client.inject);
   assert.equal(root.version, published.version);
 });
+
+test("a provider route owned by another DSH adapter does not block the rest", async () => {
+  // A hand-written `llm-pi-ai` provider can already own a route this plugin
+  // also serves (e.g. `runcomputer`). DSH's registry rejects the whole batch,
+  // so the plugin must register around the conflict instead of leaving every
+  // Dockyard provider unrouted.
+  const effects = [];
+  const registeredBatches = [];
+  const warnings = [];
+  const ctx = {
+    llm: {
+      listProviders: () => [{ id: "runcomputer", name: "runcomputer" }],
+      registerAdapter(providers) {
+        if (providers.includes("runcomputer")) {
+          const error = new Error('an adapter for provider "runcomputer" is already registered');
+          error.code = "DUPLICATE_ADAPTER";
+          throw error;
+        }
+        registeredBatches.push([...providers]);
+        return { dispose() {} };
+      },
+    },
+    commands: { register: () => () => {} },
+    get(name) {
+      return name === "logger" ? () => ({ warn: (message) => warnings.push(String(message)) }) : undefined;
+    },
+    effect(effect) { effects.push(effect); },
+  };
+  apply(ctx, {
+    runtime: { async init() {} },
+    providers: ["agentrouter", "runcomputer", "minimax"],
+    nativeKeyPool: { async start() { return this; }, dispose() {} },
+    serviceOptions: { autoRefresh: false },
+  });
+  effects[0]();
+  assert.deepEqual(registeredBatches, [["agentrouter", "minimax"]]);
+  assert.ok(warnings.some((message) => message.includes("runcomputer")), "the skipped route is reported");
+});
+
+test("an adapter registered after apply() is still skipped without dropping the batch", async () => {
+  const effects = [];
+  const registeredBatches = [];
+  const warnings = [];
+  const foreign = new Set();
+  const ctx = {
+    llm: {
+      listProviders: () => [...foreign].map((id) => ({ id })),
+      registerAdapter(providers) {
+        const conflict = providers.find((id) => foreign.has(id));
+        if (conflict) {
+          const error = new Error(`an adapter for provider "${conflict}" is already registered`);
+          error.code = "DUPLICATE_ADAPTER";
+          throw error;
+        }
+        registeredBatches.push([...providers]);
+        return { dispose() {} };
+      },
+    },
+    commands: { register: () => () => {} },
+    get(name) {
+      return name === "logger" ? () => ({ warn: (message) => warnings.push(String(message)) }) : undefined;
+    },
+    effect(effect) { effects.push(effect); },
+  };
+  apply(ctx, {
+    runtime: { async init() {} },
+    providers: ["agentrouter", "runcomputer", "minimax"],
+    nativeKeyPool: { async start() { return this; }, dispose() {} },
+    serviceOptions: { autoRefresh: false },
+  });
+  // The route is claimed between apply() and the effect running.
+  foreign.add("runcomputer");
+  effects[0]();
+  assert.deepEqual(registeredBatches, [["agentrouter", "minimax"]]);
+  assert.ok(warnings.some((message) => message.includes("runcomputer")));
+});

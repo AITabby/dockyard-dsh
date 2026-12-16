@@ -25,6 +25,7 @@ Dockyard DSH 把多个官方 OAuth 授权和官方客户端会话接入 DeepSeek
 | **Cursor** | 官方登录轮询（`loginDeepControl` + `/auth/poll`） | 原生请求适配 |
 | **Command Code** | 本地认证文件，或在面板里粘贴 API Key | 官方网关，原生流式 + tool calling |
 | **AgentRouter** | 面板粘贴 `sk-` Key；服务按客户端白名单放行，插件会声明受认可的 User-Agent | 官方 OpenAI 兼容端点，实时模型目录 |
+| **Runcomputer** | 从 DSH Credentials 的 `RUNCOMPUTER_API_KEY` 或环境变量自动发现，也可在面板粘贴 Key | 官方 OpenAI 兼容端点；实时模型目录 `/v1/models` + 官网价格页标记免费模型，`/v1/me` 与 `/v1/credits` 读取按量余额 |
 | **Hermes** | 本地会话文件，或在面板里粘贴 API Key | 原生流式 |
 | **OpenRouter Free** | 从 DSH 凭据或环境变量发现 API Key | 官方端点，`:free` 目录动态拉取 |
 | **MiniMax** | 面板粘贴 Token Plan / M Plan 订阅 API Key，或从 DSH Credentials / `MINIMAX_CN_API_KEY` 发现 | 官方 OpenAI 兼容流式；模型目录 `/v1/models`、套餐额度 `/v1/token_plan/remains` 实时拉取；每日签到读取本机 MiniMax Code 登录态，每个北京自然日自动领取一次 |
@@ -212,6 +213,7 @@ Dockyard DSH connects official OAuth authorizations and official client sessions
 | **Cursor** | Official login polling (`loginDeepControl` + `/auth/poll`) | Native request adapter |
 | **Command Code** | Local auth file, or paste an API key in the panel | Official gateway, streaming with tool calling |
 | **AgentRouter** | Paste an `sk-` key; the service allows only known clients, so the plugin sends an accepted User-Agent | Official OpenAI-compatible endpoint, live model catalog |
+| **Runcomputer** | Auto-discovered from `RUNCOMPUTER_API_KEY` in DSH Credentials or the environment, or pasted in the panel | Official OpenAI-compatible endpoint; live `/v1/models` catalog with free models marked from the price page, prepaid balance from `/v1/me` and `/v1/credits` |
 | **Hermes** | Local session file, or paste an API key in the panel | Native streaming |
 | **OpenRouter Free** | Discovers an API key from DSH credentials or the environment | Official endpoint, live `:free` catalog |
 | **MiniMax** | Paste a Token Plan / M Plan subscription API key, or discover it from DSH credentials / `MINIMAX_CN_API_KEY` | Official OpenAI-compatible streaming; live catalog from `/v1/models` and plan windows from `/v1/token_plan/remains`; daily check-in reads the local MiniMax Code login and claims once per Beijing calendar day |

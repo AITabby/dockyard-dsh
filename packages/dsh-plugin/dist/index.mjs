@@ -1018,7 +1018,7 @@ var init_dockyard_remote_host = __esm({
 });
 
 // packages/dsh-plugin/src/index.mjs
-import { existsSync as existsSync11, readFileSync as readFileSync10 } from "node:fs";
+import { existsSync as existsSync12, readFileSync as readFileSync11 } from "node:fs";
 import { join as join19 } from "node:path";
 
 // packages/core/src/errors.mjs
@@ -1457,9 +1457,9 @@ function defineProviderModule({
 
 // packages/providers/src/provider-utils.mjs
 import { readFile } from "node:fs/promises";
-async function readJsonFile(path5) {
+async function readJsonFile(path6) {
   try {
-    return JSON.parse(await readFile(path5, "utf8"));
+    return JSON.parse(await readFile(path6, "utf8"));
   } catch (error) {
     if (error?.code === "ENOENT") return null;
     throw error;
@@ -1690,7 +1690,7 @@ function redactError(error) {
 }
 function recursiveQuotaWindows(value, { source, now = /* @__PURE__ */ new Date(), prefix = "quota" } = {}) {
   const windows = [];
-  function visit(node, path5, label) {
+  function visit(node, path6, label) {
     if (!node || typeof node !== "object" || Array.isArray(node)) return;
     const usedPercent = finiteNumber(node.used_percent ?? node.usedPercent);
     const remainingFraction = finiteNumber(node.remaining_fraction ?? node.remainingFraction);
@@ -1712,8 +1712,8 @@ function recursiveQuotaWindows(value, { source, now = /* @__PURE__ */ new Date()
         unit = unit ?? "percent";
       }
       windows.push({
-        id: path5 || prefix,
-        name: label || path5 || prefix,
+        id: path6 || prefix,
+        name: label || path6 || prefix,
         remaining,
         limit,
         unit,
@@ -1723,7 +1723,7 @@ function recursiveQuotaWindows(value, { source, now = /* @__PURE__ */ new Date()
     }
     for (const [key, child] of Object.entries(node)) {
       if (child && typeof child === "object" && !Array.isArray(child)) {
-        visit(child, path5 ? `${path5}.${key}` : key, key);
+        visit(child, path6 ? `${path6}.${key}` : key, key);
       }
     }
   }
@@ -6598,9 +6598,9 @@ function oauthRecordFromObject(value, depth = 0) {
   }
   return null;
 }
-function readOfficialTokenFile(path5) {
+function readOfficialTokenFile(path6) {
   try {
-    const parsed = JSON.parse(readFileSync2(path5, "utf8"));
+    const parsed = JSON.parse(readFileSync2(path6, "utf8"));
     const record = oauthRecordFromObject(parsed);
     return record ? {
       ...record,
@@ -11606,9 +11606,9 @@ var DEFAULT_ENDPOINT3 = "https://api.anthropic.com/v1/messages";
 function firstString4(...values) {
   return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
 }
-async function readJson(path5) {
+async function readJson(path6) {
   try {
-    return JSON.parse(await readFile6(path5, "utf8"));
+    return JSON.parse(await readFile6(path6, "utf8"));
   } catch {
     return null;
   }
@@ -11636,11 +11636,11 @@ function claudeOAuthCredentialFromJson(value) {
   };
 }
 async function readClaudeOAuthCredential({ home = homedir7() } = {}) {
-  for (const path5 of [
+  for (const path6 of [
     join10(home, ".claude", ".credentials.json"),
     join10(home, ".opencodex", "claude_desktop_auth.json")
   ]) {
-    const credential = claudeOAuthCredentialFromJson(await readJson(path5));
+    const credential = claudeOAuthCredentialFromJson(await readJson(path6));
     if (credential) return credential;
   }
   return null;
@@ -11658,11 +11658,11 @@ async function resolveClaudeAccessToken({
   if (apiKey) return { token: apiKey, kind: "apiKey" };
   const envToken = firstString4(env.CLAUDE_CODE_OAUTH_TOKEN, env.ANTHROPIC_AUTH_TOKEN);
   if (envToken) return { token: envToken, kind: "oauth" };
-  for (const path5 of [
+  for (const path6 of [
     join10(home, ".claude", ".credentials.json"),
     join10(home, ".opencodex", "claude_desktop_auth.json")
   ]) {
-    const found = oauthTokenFromJson(await readJson(path5));
+    const found = oauthTokenFromJson(await readJson(path6));
     if (found) return found;
   }
   return null;
@@ -12900,8 +12900,8 @@ function cursorFrameMetadata(message, flags = null) {
   const visit = (value, prefix = [], depth = 0) => {
     if (depth > 4 || fieldPaths.length >= 64) return;
     for (const field of decodeProtoFields(value).slice(0, 32)) {
-      const path5 = [...prefix, field.field].join(".");
-      fieldPaths.push({ path: path5, wireType: field.wireType, byteLength: field.value instanceof Uint8Array ? field.value.byteLength : null });
+      const path6 = [...prefix, field.field].join(".");
+      fieldPaths.push({ path: path6, wireType: field.wireType, byteLength: field.value instanceof Uint8Array ? field.value.byteLength : null });
       if (field.wireType === 2) visit(field.value, [...prefix, field.field], depth + 1);
       if (fieldPaths.length >= 64) return;
     }
@@ -14702,10 +14702,10 @@ async function ensureOpencodeServer(cliPath) {
   });
   return serverStarting;
 }
-async function opencodeServerRequest(server, method, path5, body, { signal, fetchImpl = fetch } = {}) {
+async function opencodeServerRequest(server, method, path6, body, { signal, fetchImpl = fetch } = {}) {
   let response;
   try {
-    response = await fetchImpl(`${server.url}${path5}`, {
+    response = await fetchImpl(`${server.url}${path6}`, {
       method,
       headers: {
         Authorization: opencodeServerAuth(server.password),
@@ -14722,7 +14722,7 @@ async function opencodeServerRequest(server, method, path5, body, { signal, fetc
     const details = await response.text().catch(() => "");
     throw nativeProviderError(
       PROVIDER_ID10,
-      `OpenCode \u672C\u5730\u670D\u52A1\u8BF7\u6C42\u5931\u8D25 (${method} ${path5}): ${response.status}${details ? ` ${details.slice(0, 500)}` : ""}`
+      `OpenCode \u672C\u5730\u670D\u52A1\u8BF7\u6C42\u5931\u8D25 (${method} ${path6}): ${response.status}${details ? ` ${details.slice(0, 500)}` : ""}`
     );
   }
   if (response.status === 204) return null;
@@ -19926,7 +19926,7 @@ function newTraeDeviceKeyPair() {
 }
 function signTraeDeviceProof({
   method = "POST",
-  path: path5 = "/trae/api/v3/oauth/ExchangeToken",
+  path: path6 = "/trae/api/v3/oauth/ExchangeToken",
   clientId,
   refreshToken,
   privateKeyPEM,
@@ -19935,7 +19935,7 @@ function signTraeDeviceProof({
 } = {}) {
   const ts = timestamp ?? Math.floor(Date.now() / 1e3);
   const n = nonce ?? randomBytes6(16).toString("hex");
-  const payload = [method, path5, String(clientId ?? ""), String(refreshToken ?? ""), String(ts), n].join("\n");
+  const payload = [method, path6, String(clientId ?? ""), String(refreshToken ?? ""), String(ts), n].join("\n");
   const signature = sign("sha256", Buffer.from(payload), privateKeyPEM).toString("base64");
   return { Signature: signature, Timestamp: ts, Nonce: n };
 }
@@ -20695,8 +20695,8 @@ function parseTraeFeatures(value) {
   }
 }
 async function claimTraeDailyCredits({ credential, site = TRAE_CN_SITE, fetchImpl = fetch, timeoutMs = 15e3 } = {}) {
-  const call = async (path5) => {
-    const response = await fetchImpl(`${site.authHost}${path5}`, {
+  const call = async (path6) => {
+    const response = await fetchImpl(`${site.authHost}${path6}`, {
       method: "POST",
       headers: traeHeaders(credential, { site, extra: { Accept: "application/json" } }),
       body: JSON.stringify({}),
@@ -24089,8 +24089,8 @@ async function claimWorkBuddyDailyCheckin({
   if (!session?.accessToken) throw new Error("WorkBuddy \u767B\u5F55\u6001\u7F3A\u5C11 accessToken");
   assertSecureEndpointUrl(endpoint2, "WorkBuddy endpoint");
   const base = String(endpoint2).replace(/\/+$/, "");
-  const call = async (path5) => {
-    const { body } = await fetchJson(`${base}${path5}`, {
+  const call = async (path6) => {
+    const { body } = await fetchJson(`${base}${path6}`, {
       method: "POST",
       headers: workbuddyCheckinHeaders(session),
       body: "{}"
@@ -25554,6 +25554,839 @@ function createCroliFreeModule(options = {}) {
   });
 }
 
+// modules/provider-runcomputer/src/driver.mjs
+import { createHash as createHash18 } from "node:crypto";
+import { existsSync as existsSync11, readFileSync as readFileSync10 } from "node:fs";
+import os7 from "node:os";
+import path5 from "node:path";
+
+// modules/provider-runcomputer/src/native-transport.mjs
+var PROVIDER_ID27 = "runcomputer";
+var DEFAULT_RUNCOMPUTER_BASE_URL = "https://api.runcomputer.id/v1";
+var DEFAULT_RUNCOMPUTER_CHAT_ENDPOINT = `${DEFAULT_RUNCOMPUTER_BASE_URL}/chat/completions`;
+var DEFAULT_RUNCOMPUTER_MODELS_ENDPOINT = `${DEFAULT_RUNCOMPUTER_BASE_URL}/models`;
+var DEFAULT_RUNCOMPUTER_CREDITS_ENDPOINT = `${DEFAULT_RUNCOMPUTER_BASE_URL}/credits`;
+var DEFAULT_RUNCOMPUTER_ME_ENDPOINT = `${DEFAULT_RUNCOMPUTER_BASE_URL}/me`;
+var DEFAULT_RUNCOMPUTER_PRICE_PAGE = "https://runcomputer.id/";
+var RUNCOMPUTER_REASONING = Object.freeze({
+  efforts: [
+    { id: "low", name: "Low" },
+    { id: "medium", name: "Medium", default: true },
+    { id: "high", name: "High" },
+    { id: "xhigh", name: "Extra High" },
+    { id: "max", name: "Max" }
+  ],
+  defaultEffort: "medium"
+});
+var RUNCOMPUTER_REASONING_FAMILY = /^deepseek-v4/iu;
+function runcomputerReasoningFor(id) {
+  return RUNCOMPUTER_REASONING_FAMILY.test(String(id ?? "")) ? RUNCOMPUTER_REASONING : null;
+}
+function runcomputerInputModalities(id) {
+  const value = String(id ?? "");
+  const multimodal = /^(?:deepseek-v4|gpt-[5-9](?:[.-]|$)|claude-|gemini-|grok-4|qwen3-vl)/iu.test(value);
+  return multimodal ? ["text", "image"] : ["text"];
+}
+function isRuncomputerNonChatModel(id) {
+  const value = String(id ?? "");
+  return /(?:^|\/)(?:happywan|ergo)$/iu.test(value) || /(?:image|video|imagine)(?:[-_.]|$)/iu.test(value);
+}
+function firstString16(...values) {
+  return values.find((value) => typeof value === "string" && value.length > 0) ?? null;
+}
+function toolCallPart8(part) {
+  const type = String(part?.type ?? "").toLowerCase().replace(/[_-]/g, "");
+  return type === "toolcall" || type === "functioncall" || type === "tooluse" ? part : null;
+}
+async function openAiContent6(content, attachments) {
+  const values = Array.isArray(content) ? content : [content];
+  const blocks = [];
+  for (const part of values) {
+    if (typeof part === "string") {
+      if (part) blocks.push({ type: "text", text: part });
+      continue;
+    }
+    if (!part || typeof part !== "object") continue;
+    if (part.type === "image") {
+      const image = await resolveImageData(part, attachments);
+      if (!image) throw nativeProviderError(PROVIDER_ID27, "image attachment could not be resolved");
+      blocks.push({ type: "image_url", image_url: { url: `data:${image.mediaType};base64,${image.data}` } });
+      continue;
+    }
+    if (part.type === "tool-result" || part.type === "tool_result") {
+      blocks.push({
+        type: "text",
+        text: `[Tool Result ${part.toolCallId ?? part.id ?? ""}]
+${textFromContent(part.content ?? part.output ?? part.result ?? part.text)}`
+      });
+      continue;
+    }
+    if (toolCallPart8(part)) continue;
+    const text3 = textFromContent(part);
+    if (text3) blocks.push({ type: "text", text: text3 });
+  }
+  return blocks;
+}
+async function buildRuncomputerMessages(request, attachments) {
+  const result = [];
+  if (typeof request.system === "string" && request.system.length > 0) {
+    result.push({ role: "system", content: request.system });
+  }
+  for (const message of Array.isArray(request.messages) ? request.messages : []) {
+    const role = message?.role === "assistant" ? "assistant" : message?.role === "tool" ? "tool" : "user";
+    if (role === "tool") {
+      result.push({
+        role: "tool",
+        tool_call_id: sanitizeToolCallId(firstString16(message.toolCallId, message.tool_call_id, message.id, "tool-result")),
+        content: textFromContent(message.content ?? message.text ?? message.output ?? message.result)
+      });
+      continue;
+    }
+    const content = await openAiContent6(message?.content ?? message?.text, attachments);
+    const calls = (Array.isArray(message?.content) ? message.content : [message?.content]).map(toolCallPart8).filter(Boolean).map((call, index) => ({
+      id: sanitizeToolCallId(firstString16(call.id, call.toolCallId, call.tool_call_id, `tool-${index}`)),
+      type: "function",
+      function: {
+        name: firstString16(call.name, call.function?.name, "tool"),
+        arguments: typeof (call.arguments ?? call.function?.arguments) === "string" ? call.arguments ?? call.function.arguments : JSON.stringify(call.arguments ?? call.input ?? call.function?.arguments ?? {})
+      }
+    }));
+    const value = {
+      role,
+      content: content.length === 0 ? "" : content.length === 1 && content[0].type === "text" ? content[0].text : content
+    };
+    if (role === "assistant" && calls.length > 0) value.tool_calls = calls;
+    result.push(value);
+  }
+  if (!result.some((message) => message.role === "user")) result.push({ role: "user", content: "Continue the conversation." });
+  return result;
+}
+function buildRuncomputerTools(tools) {
+  if (!Array.isArray(tools)) return void 0;
+  const result = tools.map((tool) => ({
+    type: "function",
+    function: {
+      name: tool?.name ?? tool?.function?.name ?? "tool",
+      ...tool?.description ? { description: String(tool.description) } : {},
+      parameters: tool?.parameters ?? tool?.input_schema ?? tool?.function?.parameters ?? { type: "object" }
+    }
+  }));
+  return result.length > 0 ? result : void 0;
+}
+function effortForRequest(request = {}) {
+  const raw = request.reasoningEffort ?? request.reasoning_effort ?? request.reasoning?.effort;
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  const lower = raw.trim().toLowerCase();
+  if (!RUNCOMPUTER_REASONING.efforts.some((effort) => effort.id === lower)) return null;
+  if (request.thinking === false) return null;
+  return lower;
+}
+function runcomputerThinkingDisabled(request = {}) {
+  const raw = request.reasoningEffort ?? request.reasoning_effort ?? request.reasoning?.effort;
+  const lower = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return request.thinking === false || lower === "off" || lower === "none" || lower === "disabled";
+}
+async function buildRuncomputerRequest(request = {}, context = {}) {
+  const body = {
+    model: request.model,
+    messages: await buildRuncomputerMessages(request, context.attachments),
+    stream: true,
+    stream_options: { include_usage: true }
+  };
+  if (request.temperature !== void 0) body.temperature = request.temperature;
+  const maxTokens = request.maxTokens ?? request.modelContext?.maxTokens;
+  if (Number.isInteger(maxTokens) && maxTokens > 0) body.max_tokens = maxTokens;
+  const tools = buildRuncomputerTools(request.tools);
+  if (tools) body.tools = tools;
+  const effort = effortForRequest(request);
+  if (runcomputerReasoningFor(request.model)) {
+    if (effort) body.reasoning_effort = effort;
+    if (runcomputerThinkingDisabled(request)) body.enable_thinking = false;
+  }
+  return body;
+}
+async function* streamRuncomputerResponse(response, meta = {}) {
+  let text3 = "";
+  let textIndex = 0;
+  let textOpen = true;
+  let nextIndex = 1;
+  let usage = null;
+  let stop = "stop";
+  let reasoning = null;
+  const tools = /* @__PURE__ */ new Map();
+  let terminated = false;
+  yield { type: "block-start", index: textIndex, blockType: "text" };
+  for await (const event of readSseEvents(response)) {
+    if (event?.done) {
+      terminated = true;
+      continue;
+    }
+    const payload = event.data;
+    if (!payload || typeof payload !== "object") continue;
+    if (payload.error) {
+      throw nativeProviderError(PROVIDER_ID27, payload.error.message ?? "Runcomputer returned an error", {
+        status: payload.error.code ?? payload.error.status,
+        body: payload.error
+      });
+    }
+    usage = normalizeUsage(payload.usage) ?? usage;
+    const choice = payload.choices?.[0];
+    if (!choice) continue;
+    meta.sawChoice = true;
+    stop = choice.finish_reason ?? stop;
+    if (typeof choice.finish_reason === "string" && choice.finish_reason.trim()) terminated = true;
+    const delta = choice.delta ?? {};
+    const content = typeof delta.content === "string" ? delta.content : textFromContent(delta.content);
+    if (content) {
+      if (reasoning) {
+        yield { type: "block-end", index: reasoning.index, block: { type: "reasoning", text: reasoning.text } };
+        reasoning = null;
+      }
+      if (!textOpen) {
+        textIndex = nextIndex++;
+        text3 = "";
+        textOpen = true;
+        yield { type: "block-start", index: textIndex, blockType: "text" };
+      }
+      text3 += content;
+      yield { type: "text-delta", index: textIndex, text: content };
+    }
+    const reasoningDelta = delta.reasoning_content ?? delta.reasoningContent;
+    if (reasoningDelta) {
+      if (textOpen) {
+        yield { type: "block-end", index: textIndex, block: { type: "text", text: text3 } };
+        textOpen = false;
+      }
+      if (!reasoning) {
+        reasoning = { index: nextIndex++, text: "" };
+        yield { type: "block-start", index: reasoning.index, blockType: "reasoning" };
+      }
+      const value = String(reasoningDelta);
+      reasoning.text += value;
+      yield { type: "reasoning-delta", index: reasoning.index, text: value };
+    }
+    for (const call of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+      const key = Number(call.index ?? tools.size);
+      if (!tools.has(key)) {
+        if (reasoning) {
+          yield { type: "block-end", index: reasoning.index, block: { type: "reasoning", text: reasoning.text } };
+          reasoning = null;
+        }
+        if (textOpen) {
+          yield { type: "block-end", index: textIndex, block: { type: "text", text: text3 } };
+          textOpen = false;
+        }
+        const state2 = {
+          index: nextIndex++,
+          id: firstString16(call.id, `tool-${key}`),
+          name: firstString16(call.function?.name, call.name, "tool"),
+          arguments: ""
+        };
+        tools.set(key, state2);
+        yield { type: "block-start", index: state2.index, blockType: "tool-call" };
+      }
+      const state = tools.get(key);
+      const argumentDelta = call.function?.arguments ?? call.arguments ?? "";
+      if (call.id) state.id = call.id;
+      if (call.function?.name) state.name = call.function.name;
+      state.arguments += argumentDelta;
+      if (argumentDelta) {
+        yield { type: "tool-call-delta", index: state.index, id: state.id, name: state.name, argumentsDelta: argumentDelta };
+      }
+    }
+  }
+  if (!terminated) {
+    throw nativeProviderError(
+      PROVIDER_ID27,
+      "Runcomputer \u6D41\u5728\u6CA1\u6709 finish_reason \u6216 [DONE] \u7684\u60C5\u51B5\u4E0B\u7ED3\u675F\uFF0C\u54CD\u5E94\u53EF\u80FD\u88AB\u622A\u65AD",
+      { code: "RUNCOMPUTER_TRUNCATED_STREAM" }
+    );
+  }
+  if (reasoning) yield { type: "block-end", index: reasoning.index, block: { type: "reasoning", text: reasoning.text } };
+  if (textOpen) yield { type: "block-end", index: textIndex, block: { type: "text", text: text3 } };
+  for (const state of tools.values()) {
+    yield { type: "block-end", index: state.index, block: { type: "tool-call", id: state.id, name: state.name, arguments: state.arguments || "{}" } };
+  }
+  if (usage) yield { type: "usage", usage };
+  yield { type: "finish", reason: tools.size > 0 ? { kind: "tool-calls" } : finishReason(stop) };
+}
+function createRuncomputerNativeExecutor({
+  endpoint: endpoint2 = process.env.DOCKYARD_RUNCOMPUTER_ENDPOINT || DEFAULT_RUNCOMPUTER_CHAT_ENDPOINT,
+  env = process.env,
+  timeoutMs = 3e5,
+  fetchImpl = fetch
+} = {}) {
+  const safeEndpoint = validateNativeEndpoint(endpoint2, { providerId: PROVIDER_ID27 });
+  const executor = async ({ request = {}, credential, context = {} } = {}) => {
+    const token = firstString16(credential?.apiKey, credential?.access, env.RUNCOMPUTER_API_KEY);
+    if (!token) {
+      const error = nativeProviderError(PROVIDER_ID27, "Runcomputer API Key \u672A\u914D\u7F6E\uFF0C\u8BF7\u5728\u9762\u677F\u4E2D\u7C98\u8D34 Key");
+      error.code = "AUTH_REQUIRED";
+      throw error;
+    }
+    const body = await buildRuncomputerRequest(request, context);
+    const response = await fetchNativeResponse(safeEndpoint, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "text/event-stream"
+      },
+      body: JSON.stringify(body)
+    }, {
+      providerId: PROVIDER_ID27,
+      timeoutMs,
+      fetchImpl
+    });
+    const contentType = response.headers?.get?.("content-type") ?? "";
+    if (contentType.includes("application/json") && !contentType.includes("text/event-stream")) {
+      const raw = await response.text().catch(() => "");
+      let detail = raw;
+      try {
+        detail = JSON.parse(raw);
+      } catch {
+      }
+      throw nativeProviderError(PROVIDER_ID27, `Runcomputer \u62D2\u7EDD\u4E86\u8BF7\u6C42\uFF08${response.status}\uFF09\uFF1A${detail?.error?.message ?? String(detail).slice(0, 200)}`, {
+        status: response.status,
+        body: detail
+      });
+    }
+    const meta = {};
+    return streamRuncomputerResponse(response, meta);
+  };
+  executor.nativeTransport = "runcomputer-openai-completions";
+  return guardEmptyCompletion(executor, { providerId: PROVIDER_ID27 });
+}
+var runcomputerNativeTransportConstants = Object.freeze({
+  providerId: PROVIDER_ID27,
+  endpoint: DEFAULT_RUNCOMPUTER_CHAT_ENDPOINT,
+  modelsEndpoint: DEFAULT_RUNCOMPUTER_MODELS_ENDPOINT,
+  creditsEndpoint: DEFAULT_RUNCOMPUTER_CREDITS_ENDPOINT
+});
+
+// modules/provider-runcomputer/src/driver.mjs
+var PROVIDER_ID28 = "runcomputer";
+var QUOTA_SOURCE3 = "runcomputer_credits";
+var QUOTA_URL2 = "https://runcomputer.id/dashboard";
+var RUNCOMPUTER_CONTEXT_FALLBACKS = [
+  [/^(?:deepseek-v4|deepseek-v3)/iu, 1048576],
+  [/^(?:gpt-[5-9]|o[1-9])/iu, 1048576],
+  [/^(?:claude-|gemini-4)/iu, 1e6],
+  [/^gemini-3\.5/iu, 1048576],
+  [/^(?:qwen|glm-5|kimi-k|grok-4|minimax-m|doubao-seed)/iu, 262144],
+  [/^(?:gemma-4|mistral-small|gpt-oss|nemotron)/iu, 131072]
+];
+function contextFallbackFor(id) {
+  for (const [pattern, value] of RUNCOMPUTER_CONTEXT_FALLBACKS) {
+    if (pattern.test(String(id ?? ""))) return value;
+  }
+  return 131072;
+}
+var RUNCOMPUTER_MAX_OUTPUT = 65536;
+function fingerprintApiKey5(apiKey) {
+  return createHash18("sha256").update(String(apiKey)).digest("hex").slice(0, 16);
+}
+function maskApiKey6(apiKey) {
+  const value = String(apiKey ?? "");
+  if (value.length <= 10) return "****";
+  return `${value.slice(0, 4)}\u2026${value.slice(-4)}`;
+}
+function stripYamlQuotes3(value) {
+  const trimmed = String(value ?? "").trim();
+  if (trimmed.length >= 2 && (trimmed.startsWith('"') && trimmed.endsWith('"') || trimmed.startsWith("'") && trimmed.endsWith("'"))) return trimmed.slice(1, -1);
+  return trimmed;
+}
+function discoverRuncomputerKeysFromDshCredentials(rawText) {
+  const entries = [];
+  if (typeof rawText !== "string" || !rawText.trim()) return entries;
+  let currentRef = null;
+  let currentValue = null;
+  const flush = () => {
+    if (currentRef === "RUNCOMPUTER_API_KEY" && currentValue) {
+      entries.push({ ref: currentRef, apiKey: currentValue });
+    }
+    currentRef = null;
+    currentValue = null;
+  };
+  for (const line of rawText.split(/\r?\n/)) {
+    const inline = line.match(/^\s{2}([A-Za-z0-9_.-]+):\s*(\S.+?)\s*$/);
+    if (inline) {
+      flush();
+      if (inline[1] === "RUNCOMPUTER_API_KEY") {
+        entries.push({ ref: inline[1], apiKey: stripYamlQuotes3(inline[2]) });
+      }
+      continue;
+    }
+    const ref = line.match(/^\s{2}([A-Za-z0-9_.-]+):\s*$/);
+    if (ref) {
+      flush();
+      currentRef = ref[1];
+      continue;
+    }
+    if (currentRef === "RUNCOMPUTER_API_KEY") {
+      const value = line.match(/^\s{4}value:\s*(.+?)\s*$/);
+      if (value) currentValue = stripYamlQuotes3(value[1]);
+    }
+  }
+  flush();
+  return entries.filter((entry) => entry.apiKey.length > 0);
+}
+function discoverLocalRuncomputerKeys({ homeDir = os7.homedir(), env = process.env } = {}) {
+  const discovered = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (apiKey, source, label) => {
+    const trimmed = typeof apiKey === "string" ? apiKey.trim() : "";
+    if (!trimmed) return;
+    const fingerprint = fingerprintApiKey5(trimmed);
+    if (seen.has(fingerprint)) return;
+    seen.add(fingerprint);
+    discovered.push({
+      apiKey: trimmed,
+      fingerprint,
+      maskedKey: maskApiKey6(trimmed),
+      source,
+      label
+    });
+  };
+  if (typeof env?.RUNCOMPUTER_API_KEY === "string") {
+    add(env.RUNCOMPUTER_API_KEY, "env:RUNCOMPUTER_API_KEY", `Env RUNCOMPUTER_API_KEY (${maskApiKey6(env.RUNCOMPUTER_API_KEY)})`);
+  }
+  try {
+    const dshHome = typeof env?.DSH_HOME === "string" && env.DSH_HOME.trim().length > 0 ? env.DSH_HOME : path5.join(homeDir, ".dsh");
+    const credentialPath = path5.join(dshHome, ".credentials.yaml");
+    if (existsSync11(credentialPath)) {
+      const raw = readFileSync10(credentialPath, "utf8");
+      for (const item of discoverRuncomputerKeysFromDshCredentials(raw)) {
+        add(item.apiKey, `dsh_credentials:${item.ref}`, `DSH ${item.ref} (${maskApiKey6(item.apiKey)})`);
+      }
+    }
+  } catch {
+  }
+  return discovered;
+}
+function parseRuncomputerPriceBoard(html) {
+  const board = /* @__PURE__ */ new Map();
+  if (typeof html !== "string" || html.length === 0) return board;
+  const rows = html.split('<div class="price-row').slice(1);
+  for (const row of rows) {
+    const id = row.match(/href="\/models\/([^"]+)"/)?.[1];
+    if (!id) continue;
+    const nameMatch = row.match(/<a href="\/models\/[^"]+">([^<]+)<\/a>/);
+    const name2 = nameMatch?.[1]?.replace(/&amp;/g, "&").replace(/&#0?39;/g, "'").replace(/&quot;/g, '"').trim() || id;
+    const nums = [...row.matchAll(/<span class="num">([^<]+)<\/span>/g)].map((m) => m[1].trim());
+    const allZero = nums.length > 0 && nums.every((value) => /^\$?0(?:\.0+)?$/u.test(value));
+    const free = /Gratis/u.test(row) || allZero && nums.length >= 2;
+    board.set(id, {
+      id,
+      name: stripVendorPrefix(name2),
+      free,
+      prices: nums
+    });
+  }
+  return board;
+}
+function parseRuncomputerCatalog(data, priceBoard = /* @__PURE__ */ new Map()) {
+  const payload = data && typeof data === "object" && "body" in data ? data.body : data;
+  const items = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
+  const models = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of items) {
+    const id = typeof item?.id === "string" ? item.id.trim() : "";
+    if (!id || seen.has(id) || isRuncomputerNonChatModel(id)) continue;
+    seen.add(id);
+    const board = priceBoard.get(id) ?? null;
+    const reasoning = runcomputerReasoningFor(id);
+    const knownFree = board ? board.free === true : false;
+    models.push({
+      id,
+      name: board?.name || item?.name || item?.display_name || id,
+      contextWindow: resolveContextWindowFromModel(item, contextFallbackFor(id)),
+      maxTokens: resolveMaxTokensFromModel(item, RUNCOMPUTER_MAX_OUTPUT),
+      inputModalities: runcomputerInputModalities(id),
+      ...reasoning ? { reasoning } : {},
+      ...knownFree ? { free: true } : {}
+    });
+  }
+  return models;
+}
+function createRuncomputerCatalogLoader({
+  modelsUrl = process.env.DOCKYARD_RUNCOMPUTER_MODELS_ENDPOINT || DEFAULT_RUNCOMPUTER_MODELS_ENDPOINT,
+  pricePageUrl = process.env.DOCKYARD_RUNCOMPUTER_PRICE_PAGE || DEFAULT_RUNCOMPUTER_PRICE_PAGE,
+  fetchImpl = globalThis.fetch,
+  cacheTtlMs = 5 * 60 * 1e3,
+  timeoutMs = 2e4,
+  env = process.env
+} = {}) {
+  let cached = null;
+  let cachedAt = 0;
+  return async function runcomputerCatalogLoader({ force = false, credential = null, accounts = null, signal = null } = {}) {
+    const now = Date.now();
+    if (!force && cached && now - cachedAt < cacheTtlMs) return cached;
+    let token = credential?.apiKey ?? credential?.access ?? env?.RUNCOMPUTER_API_KEY ?? null;
+    if (!token && Array.isArray(accounts)) {
+      token = accounts.find((account) => account?.auth?.apiKey)?.auth?.apiKey ?? null;
+    }
+    let priceBoard = /* @__PURE__ */ new Map();
+    try {
+      assertSecureEndpointUrl(pricePageUrl, "Runcomputer price page");
+      const response = await fetchImpl(pricePageUrl, { signal: signal ?? AbortSignal.timeout(timeoutMs) });
+      if (response?.ok) priceBoard = parseRuncomputerPriceBoard(await response.text());
+    } catch {
+    }
+    let liveError = null;
+    if (token) {
+      try {
+        assertSecureEndpointUrl(modelsUrl, "Runcomputer models endpoint");
+        const { body } = await fetchJson(modelsUrl, {
+          method: "GET",
+          headers: {
+            accept: "application/json",
+            authorization: `Bearer ${token}`
+          },
+          ...signal ? { signal } : {}
+        }, { timeoutMs, fetchImpl });
+        const models2 = parseRuncomputerCatalog(body, priceBoard);
+        if (models2.length > 0) {
+          cached = {
+            models: models2,
+            source: "runcomputer_live_catalog",
+            fetchedAt: new Date(now).toISOString(),
+            diagnostics: priceBoard.size > 0 ? [] : ["\u672A\u80FD\u8BFB\u53D6 Runcomputer \u4EF7\u683C\u9875\uFF0C\u514D\u8D39\u6807\u8BB0\u53EF\u80FD\u4E0D\u51C6\u786E"]
+          };
+          cachedAt = now;
+          return cached;
+        }
+        liveError = "Runcomputer \u6A21\u578B\u76EE\u5F55\u8FD4\u56DE\u4E86\u7A7A\u5217\u8868";
+      } catch (error) {
+        liveError = redactError(error);
+      }
+    }
+    const fromBoard = [...priceBoard.values()].filter((entry) => !isRuncomputerNonChatModel(entry.id)).map((entry) => {
+      const reasoning = runcomputerReasoningFor(entry.id);
+      return {
+        id: entry.id,
+        name: entry.name,
+        contextWindow: contextFallbackFor(entry.id),
+        maxTokens: RUNCOMPUTER_MAX_OUTPUT,
+        inputModalities: runcomputerInputModalities(entry.id),
+        ...reasoning ? { reasoning } : {},
+        ...entry.free ? { free: true } : {}
+      };
+    });
+    const models = fromBoard.length > 0 ? fromBoard : [{ id: "deepseek-v4.1-flash-1214-free", name: "DeepSeek V4.1 Flash 1214 Free", contextWindow: 1048576, maxTokens: RUNCOMPUTER_MAX_OUTPUT, inputModalities: runcomputerInputModalities("deepseek-v4.1-flash-1214-free"), reasoning: runcomputerReasoningFor("deepseek-v4.1-flash-1214-free"), free: true }];
+    cached = {
+      models,
+      source: "runcomputer_price_board_catalog",
+      fetchedAt: new Date(now).toISOString(),
+      diagnostics: [
+        token ? `\u8BFB\u53D6 Runcomputer \u5B9E\u65F6\u6A21\u578B\u76EE\u5F55\u5931\u8D25\uFF0C\u4EE5\u4E0B\u4E3A\u4EF7\u683C\u9875\u6A21\u578B\uFF1A${liveError ?? "\u672A\u77E5\u9519\u8BEF"}` : "\u5C1A\u672A\u914D\u7F6E Runcomputer API Key\uFF0C\u4EE5\u4E0B\u4E3A\u4EF7\u683C\u9875\u6A21\u578B\uFF1B\u6DFB\u52A0\u8D26\u53F7\u540E\u4F1A\u8BFB\u53D6\u5B9E\u65F6\u76EE\u5F55"
+      ]
+    };
+    cachedAt = now;
+    return cached;
+  };
+}
+function summarizeRuncomputerCandidate(candidate2) {
+  return {
+    providerId: PROVIDER_ID28,
+    candidateId: candidate2?.candidateId ?? "runcomputer-default",
+    displayName: candidate2?.displayName ?? "Runcomputer",
+    email: candidate2?.email ?? null,
+    plan: candidate2?.subscription?.plan ?? "Runcomputer \u6309\u91CF\u4F59\u989D",
+    quota: candidate2?.quota ?? null
+  };
+}
+async function readSecret3(secretStore, ref) {
+  if (!secretStore || !ref) return null;
+  try {
+    if (typeof secretStore.read === "function") return await secretStore.read(ref);
+    if (typeof secretStore.get === "function") return await secretStore.get(ref);
+  } catch {
+  }
+  return null;
+}
+async function fetchRuncomputerBalance({ apiKey, creditsUrl, meUrl, fetchImpl, timeoutMs, now = /* @__PURE__ */ new Date() }) {
+  const result = {
+    balance: null,
+    quota: createQuotaSnapshot({}),
+    resources: {
+      quotaSource: QUOTA_SOURCE3,
+      quotaAvailable: false,
+      quotaDiagnostic: "\u4F59\u989D\u5728 Runcomputer \u63A7\u5236\u53F0\u67E5\u770B",
+      quotaUrl: QUOTA_URL2
+    }
+  };
+  if (!apiKey) return result;
+  try {
+    let amount = null;
+    let currency = "IDR";
+    try {
+      assertSecureEndpointUrl(meUrl, "Runcomputer profile endpoint");
+      const { body: meBody } = await fetchJson(meUrl, {
+        method: "GET",
+        headers: { accept: "application/json", authorization: `Bearer ${apiKey}` }
+      }, { timeoutMs, fetchImpl });
+      const meData = meBody?.data ?? meBody ?? null;
+      if (meData && typeof meData === "object") {
+        const base = Number(meData.balance_rp);
+        const bonus = Number(meData.balance_bonus_rp);
+        if (Number.isFinite(base) || Number.isFinite(bonus)) {
+          const wallet = (Number.isFinite(base) ? base : 0) + (Number.isFinite(bonus) ? bonus : 0);
+          if (Number.isFinite(wallet)) {
+            amount = wallet;
+            if (typeof meData.currency === "string" && meData.currency.length > 0) currency = meData.currency;
+          }
+        }
+      }
+    } catch {
+    }
+    if (amount === null) {
+      assertSecureEndpointUrl(creditsUrl, "Runcomputer credits endpoint");
+      const { body } = await fetchJson(creditsUrl, {
+        method: "GET",
+        headers: {
+          accept: "application/json",
+          authorization: `Bearer ${apiKey}`
+        }
+      }, { timeoutMs, fetchImpl });
+      const data = body?.data ?? body ?? {};
+      if (typeof data.currency === "string" && data.currency.length > 0) currency = data.currency;
+      const amountRaw = Number(data.remaining ?? data.total_credits ?? data.balance ?? NaN);
+      amount = Number.isFinite(amountRaw) ? amountRaw : null;
+    }
+    if (amount !== null) {
+      return {
+        balance: createBalanceSnapshot({ amount, unit: currency, source: QUOTA_SOURCE3, updatedAt: now.toISOString() }),
+        quota: createQuotaSnapshot({}),
+        resources: {
+          quotaSource: QUOTA_SOURCE3,
+          quotaAvailable: true,
+          quotaDiagnostic: `\u6309\u91CF\u4F59\u989D\uFF08${currency}\uFF09`,
+          quotaUrl: QUOTA_URL2
+        }
+      };
+    }
+  } catch (error) {
+    return {
+      balance: null,
+      quota: createQuotaSnapshot({}),
+      resources: {
+        quotaSource: QUOTA_SOURCE3,
+        quotaAvailable: false,
+        quotaDiagnostic: `\u8BFB\u53D6 Runcomputer \u4F59\u989D\u5931\u8D25\uFF1A${redactError(error)}`,
+        quotaUrl: QUOTA_URL2
+      }
+    };
+  }
+  return result;
+}
+var RuncomputerDriver = class {
+  constructor({
+    endpoint: endpoint2 = process.env.DOCKYARD_RUNCOMPUTER_ENDPOINT || void 0,
+    modelsUrl = process.env.DOCKYARD_RUNCOMPUTER_MODELS_ENDPOINT || DEFAULT_RUNCOMPUTER_MODELS_ENDPOINT,
+    creditsUrl = process.env.DOCKYARD_RUNCOMPUTER_CREDITS_ENDPOINT || DEFAULT_RUNCOMPUTER_CREDITS_ENDPOINT,
+    meUrl = process.env.DOCKYARD_RUNCOMPUTER_ME_ENDPOINT || DEFAULT_RUNCOMPUTER_ME_ENDPOINT,
+    pricePageUrl = process.env.DOCKYARD_RUNCOMPUTER_PRICE_PAGE || DEFAULT_RUNCOMPUTER_PRICE_PAGE,
+    catalogLoader = null,
+    requestExecutor = null,
+    fetchImpl = globalThis.fetch,
+    env = process.env,
+    homeDir = os7.homedir(),
+    timeoutMs = 2e4,
+    quotaTimeoutMs = 2e4
+  } = {}) {
+    this.endpoint = endpoint2;
+    this.modelsUrl = modelsUrl;
+    this.creditsUrl = creditsUrl;
+    this.meUrl = meUrl;
+    this.pricePageUrl = pricePageUrl;
+    this.fetchImpl = fetchImpl;
+    this.env = env;
+    this.homeDir = homeDir;
+    this.timeoutMs = timeoutMs;
+    this.quotaTimeoutMs = quotaTimeoutMs;
+    this.catalogLoader = catalogLoader ?? createRuncomputerCatalogLoader({
+      modelsUrl,
+      pricePageUrl,
+      fetchImpl,
+      env
+    });
+    this.requestExecutor = requestExecutor ?? createRuncomputerNativeExecutor({
+      ...endpoint2 ? { endpoint: endpoint2 } : {},
+      fetchImpl,
+      env
+    });
+  }
+  async discover() {
+    const keys = discoverLocalRuncomputerKeys({ homeDir: this.homeDir, env: this.env });
+    const candidates = keys.map((entry) => ({
+      providerId: PROVIDER_ID28,
+      candidateId: `runcomputer:${entry.fingerprint}`,
+      accountId: `runcomputer-${entry.fingerprint}`,
+      displayName: entry.label,
+      email: null,
+      apiKey: entry.apiKey,
+      source: entry.source,
+      subscription: { plan: "Runcomputer \u6309\u91CF\u4F59\u989D", status: "active" },
+      resources: {
+        quotaSource: QUOTA_SOURCE3,
+        quotaUrl: QUOTA_URL2
+      }
+    }));
+    return {
+      source: "runcomputer_local_credentials",
+      candidates,
+      diagnostics: candidates.length > 0 ? [] : ["\u672A\u53D1\u73B0 RUNCOMPUTER_API_KEY\uFF1B\u53EF\u5728\u9762\u677F\u7C98\u8D34 Runcomputer API Key\uFF08rc_\u2026\uFF09\u3002"]
+    };
+  }
+  async importAccount(candidate2, context = {}) {
+    const apiKey = String(candidate2?.apiKey ?? "").trim();
+    if (!apiKey) throw new ValidationError("\u8BF7\u8F93\u5165 Runcomputer API Key");
+    const fingerprint = fingerprintApiKey5(apiKey);
+    const accountId = candidate2?.accountId || `runcomputer-${fingerprint}`;
+    const ref = createCredentialRef(PROVIDER_ID28, accountId);
+    if (context.secretStore) {
+      await context.secretStore.write(ref, {
+        type: "runcomputer_api_key",
+        providerId: PROVIDER_ID28,
+        apiKey,
+        displayName: candidate2?.displayName || "Runcomputer"
+      }).catch(() => {
+      });
+    }
+    return createAccountRecord({
+      accountId,
+      providerId: PROVIDER_ID28,
+      displayName: candidate2?.displayName || `Runcomputer Key (${maskApiKey6(apiKey)})`,
+      email: candidate2?.email ?? null,
+      auth: { kind: "runcomputer_api_key", credentialRef: ref },
+      subscription: {
+        plan: candidate2?.subscription?.plan ?? "Runcomputer \u6309\u91CF\u4F59\u989D",
+        status: "active",
+        expiresAt: null
+      },
+      resources: {
+        quotaSource: QUOTA_SOURCE3,
+        quotaUrl: QUOTA_URL2,
+        ...candidate2?.resources ?? {}
+      },
+      health: { status: "healthy" }
+    });
+  }
+  async importSource(source, context = {}) {
+    const raw = typeof source === "string" ? source : source?.apiKey ?? source?.key ?? source?.token ?? "";
+    const apiKey = String(raw ?? "").trim();
+    if (!apiKey) throw new ValidationError("\u8BF7\u8F93\u5165 Runcomputer API Key");
+    const label = typeof source === "object" && typeof source?.label === "string" ? source.label.trim() : "";
+    return [await this.importAccount({
+      apiKey,
+      source: "manual_api_key",
+      displayName: label || `Runcomputer Key (${maskApiKey6(apiKey)})`
+    }, context)];
+  }
+  async #apiKeyFor(account, context = {}) {
+    const secret = await readSecret3(context.secretStore, account?.auth?.credentialRef);
+    if (secret?.apiKey) return secret.apiKey;
+    const discovered = discoverLocalRuncomputerKeys({ homeDir: this.homeDir, env: this.env });
+    return discovered[0]?.apiKey ?? null;
+  }
+  async refreshAccount(account, context = {}) {
+    const apiKey = await this.#apiKeyFor(account, context);
+    const now = context.now instanceof Date ? context.now : /* @__PURE__ */ new Date();
+    if (!apiKey) {
+      return {
+        health: {
+          status: ACCOUNT_HEALTH.EXPIRED,
+          lastCheckedAt: now.toISOString(),
+          lastError: "Runcomputer API Key \u672A\u914D\u7F6E\uFF0C\u8BF7\u5728\u9762\u677F\u7C98\u8D34 Key"
+        }
+      };
+    }
+    const snapshot = await fetchRuncomputerBalance({
+      apiKey,
+      creditsUrl: this.creditsUrl,
+      meUrl: this.meUrl,
+      fetchImpl: this.fetchImpl,
+      timeoutMs: Math.min(this.quotaTimeoutMs, this.timeoutMs),
+      now
+    });
+    return {
+      health: {
+        status: ACCOUNT_HEALTH.HEALTHY,
+        lastCheckedAt: now.toISOString(),
+        lastError: null
+      },
+      quota: snapshot.quota,
+      ...snapshot.balance ? { balance: snapshot.balance } : {},
+      resources: snapshot.resources
+    };
+  }
+  async getQuota(account, context = {}) {
+    return this.refreshAccount(account, context);
+  }
+  async getCatalog(context = {}) {
+    let credential = null;
+    if (context?.secretStore && context?.accounts?.[0]?.auth?.credentialRef) {
+      credential = await readSecret3(context.secretStore, context.accounts[0].auth.credentialRef);
+    }
+    if (!credential) {
+      const discovered = discoverLocalRuncomputerKeys({ homeDir: this.homeDir, env: this.env });
+      if (discovered[0]) credential = { apiKey: discovered[0].apiKey };
+    }
+    return this.catalogLoader({
+      force: Boolean(context?.force),
+      credential,
+      accounts: context?.accounts ?? null,
+      signal: context?.signal ?? null
+    });
+  }
+  async invoke(request, invocation, context = {}) {
+    return this.stream(request, invocation, context);
+  }
+  async stream(request, invocation, context = {}) {
+    let credential = null;
+    if (context.secretStore && invocation?.account?.auth?.credentialRef) {
+      credential = await readSecret3(context.secretStore, invocation.account.auth.credentialRef);
+    }
+    if (!credential) {
+      const discovered = discoverLocalRuncomputerKeys({ homeDir: this.homeDir, env: this.env });
+      if (discovered[0]) credential = { apiKey: discovered[0].apiKey };
+    }
+    return this.requestExecutor({
+      request,
+      account: invocation?.account ?? null,
+      credential,
+      signal: context.signal ?? null,
+      attachments: context.attachments ?? invocation?.attachments ?? null
+    });
+  }
+};
+function createRuncomputerDriver(options = {}) {
+  return new RuncomputerDriver(options);
+}
+
+// modules/provider-runcomputer/src/index.mjs
+function createRuncomputerModule({ driver = {} } = {}) {
+  return defineProviderModule({
+    id: "runcomputer",
+    displayName: "Runcomputer",
+    capabilities: [
+      "api_key_auth",
+      "catalog",
+      "quota",
+      "invoke",
+      "stream",
+      // Loads RUNCOMPUTER_API_KEY from DSH Credentials (the same ref the
+      // custom llm-pi-ai provider uses), so the account appears automatically.
+      PROVIDER_BEHAVIOR_CAPABILITIES.AUTO_PROVISION_FREE_ACCOUNT,
+      // The service rotates its free models frequently; opening the model
+      // panel should always read the live catalog instead of a stale cache.
+      PROVIDER_BEHAVIOR_CAPABILITIES.FORCE_LIVE_CATALOG
+    ],
+    driver
+  });
+}
+
 // packages/runtime/src/dockyard-runtime.mjs
 var candidateSummarizers = /* @__PURE__ */ new Map([
   ["openai-codex", summarizeCodexCandidate],
@@ -25570,7 +26403,8 @@ var candidateSummarizers = /* @__PURE__ */ new Map([
   ["agentrouter", summarizeAgentRouterCandidate],
   ["minimax", summarizeMinimaxCandidate],
   ["workbuddy", summarizeWorkBuddyCandidate],
-  ["croli-free", summarizeCroliFreeCandidate]
+  ["croli-free", summarizeCroliFreeCandidate],
+  ["runcomputer", summarizeRuncomputerCandidate]
 ]);
 var DEFAULT_REFRESH_TIMEOUT_MS = 3e4;
 function numericOption(value, fallback) {
@@ -25810,6 +26644,15 @@ function createDefaultProviderEntries(options = {}) {
         })
       }),
       driver: options.traeCnDriver
+    },
+    {
+      module: createRuncomputerModule({
+        driver: options.runcomputerDriver ?? createRuncomputerDriver({
+          ...withRequestExecutor("runcomputer", options.runcomputer, requestExecutors),
+          ...catalogLoaders.runcomputer ? { catalogLoader: catalogLoaders.runcomputer } : {}
+        })
+      }),
+      driver: options.runcomputerDriver
     }
   ];
 }
@@ -26599,9 +27442,9 @@ function exportTarget(value) {
   }
   return null;
 }
-async function isFile2(path5) {
+async function isFile2(path6) {
   try {
-    await access(path5);
+    await access(path6);
     return true;
   } catch {
     return false;
@@ -27433,9 +28276,9 @@ var dockyardDshConstants = Object.freeze({
 });
 
 // packages/dsh-plugin/src/dockyard-credential-store.mjs
-import { createHash as createHash18 } from "node:crypto";
+import { createHash as createHash19 } from "node:crypto";
 function dshCredentialRef(ref) {
-  const digest = createHash18("sha256").update(String(ref)).digest("hex");
+  const digest = createHash19("sha256").update(String(ref)).digest("hex");
   return `DOCKYARD_DSH_${digest}`;
 }
 function parseCredential(value) {
@@ -27490,10 +28333,10 @@ function baseUrlFor(providerId, profile) {
   const baseUrl = configured || builtinBaseUrls.get(providerId) || null;
   return baseUrl ? validateNativeEndpoint(baseUrl, { providerId }) : null;
 }
-function endpoint(baseUrl, path5) {
+function endpoint(baseUrl, path6) {
   if (!baseUrl) throw new Error("provider \u6CA1\u6709\u8FD4\u56DE\u53EF\u7528\u7684 base URL");
   const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-  return new URL(path5.replace(/^\//, ""), base).toString();
+  return new URL(path6.replace(/^\//, ""), base).toString();
 }
 async function readJson2(response) {
   const raw = await response.text();
@@ -27709,9 +28552,9 @@ async function* iterateWithContext(storage, state, next) {
     await storage.run(state, () => iterator.return?.());
   }
 }
-function pathValue(source, path5 = []) {
+function pathValue(source, path6 = []) {
   let current = source;
-  for (const segment of path5) {
+  for (const segment of path6) {
     if (!current || typeof current !== "object") return void 0;
     current = current[segment];
   }
@@ -28188,6 +29031,50 @@ function patchFakeIpVpnSupport() {
   return true;
 }
 
+// packages/dsh-plugin/src/runcomputer-profile-migration.mjs
+var RUNCOMPUTER_ROUTE = "runcomputer";
+var RUNCOMPUTER_BASE_URL = /^https:\/\/api\.runcomputer\.id(?:\/|$)/iu;
+function providerProfiles(descriptor) {
+  const user = descriptor?.user;
+  if (user && typeof user === "object" && user.providers && typeof user.providers === "object") return user.providers;
+  const value = descriptor?.value;
+  if (value && typeof value === "object" && value.providers && typeof value.providers === "object") return value.providers;
+  return null;
+}
+async function migrateLegacyRuncomputerProfile({ settings = null, logger = null } = {}) {
+  if (!settings || typeof settings.describe !== "function" || typeof settings.mutate !== "function") {
+    return { migrated: false, reason: "settings-unavailable" };
+  }
+  let descriptor;
+  try {
+    const described = settings.describe({ redactSecrets: true });
+    const list = Array.isArray(described) ? described : [];
+    descriptor = list.find((entry) => entry?.ns === "llm-pi-ai") ?? null;
+  } catch (error) {
+    return { migrated: false, reason: "describe-failed", error };
+  }
+  if (!descriptor) return { migrated: false, reason: "no-pi-ai-namespace" };
+  const providers = providerProfiles(descriptor);
+  const profile = providers?.[RUNCOMPUTER_ROUTE] ?? null;
+  if (!profile) return { migrated: false, reason: "absent" };
+  const baseURL = typeof profile?.baseURL === "string" ? profile.baseURL.trim() : "";
+  if (!RUNCOMPUTER_BASE_URL.test(baseURL)) {
+    return { migrated: false, reason: "different-base-url", baseURL };
+  }
+  try {
+    await settings.mutate(
+      "llm-pi-ai",
+      [{ op: "unset", path: ["providers", RUNCOMPUTER_ROUTE] }],
+      descriptor.revision ?? void 0
+    );
+  } catch (error) {
+    logger?.warn?.(`\u8FC1\u79FB\u65E7 Runcomputer \u81EA\u5B9A\u4E49\u914D\u7F6E\u5931\u8D25\uFF08\u4FDD\u7559\u539F\u914D\u7F6E\uFF09\uFF1A${error?.message ?? error}`);
+    return { migrated: false, reason: "write-failed", error };
+  }
+  logger?.info?.("\u5DF2\u5C06 Runcomputer \u4ECE llm-pi-ai \u81EA\u5B9A\u4E49\u670D\u52A1\u5546\u8FC1\u79FB\u4E3A Dockyard \u5185\u7F6E provider\uFF1BAPI Key \u4ECD\u4FDD\u7559\u5728 DSH Credentials\uFF08RUNCOMPUTER_API_KEY\uFF09\u3002");
+  return { migrated: true, baseURL };
+}
+
 // packages/dsh-plugin/src/index.mjs
 patchFakeIpVpnSupport();
 var name = "dockyard-dsh";
@@ -28230,7 +29117,8 @@ function apply(ctx, config = {}) {
       agentrouter: runtimeOptions.requestExecutors?.agentrouter ?? createAgentRouterNativeExecutor(runtimeOptions.agentrouter ?? {}),
       minimax: runtimeOptions.requestExecutors?.minimax ?? createMinimaxNativeExecutor(runtimeOptions.minimax ?? {}),
       workbuddy: runtimeOptions.requestExecutors?.workbuddy ?? createWorkBuddyNativeExecutor(runtimeOptions.workbuddy ?? {}),
-      "croli-free": runtimeOptions.requestExecutors?.["croli-free"] ?? createCroliFreeNativeExecutor(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {})
+      "croli-free": runtimeOptions.requestExecutors?.["croli-free"] ?? createCroliFreeNativeExecutor(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {}),
+      runcomputer: runtimeOptions.requestExecutors?.runcomputer ?? createRuncomputerNativeExecutor(runtimeOptions.runcomputer ?? {})
     };
     runtimeOptions.catalogLoaders = {
       ...runtimeOptions.catalogLoaders ?? {},
@@ -28253,7 +29141,8 @@ function apply(ctx, config = {}) {
       agentrouter: runtimeOptions.catalogLoaders?.agentrouter ?? createAgentRouterCatalogLoader(runtimeOptions.agentrouter ?? {}),
       minimax: runtimeOptions.catalogLoaders?.minimax ?? createMinimaxCatalogLoader(runtimeOptions.minimax ?? {}),
       workbuddy: runtimeOptions.catalogLoaders?.workbuddy ?? createWorkBuddyCatalogLoader(runtimeOptions.workbuddy ?? {}),
-      "croli-free": runtimeOptions.catalogLoaders?.["croli-free"] ?? createCroliFreeCatalogLoader(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {})
+      "croli-free": runtimeOptions.catalogLoaders?.["croli-free"] ?? createCroliFreeCatalogLoader(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {}),
+      runcomputer: runtimeOptions.catalogLoaders?.runcomputer ?? createRuncomputerCatalogLoader(runtimeOptions.runcomputer ?? {})
     };
     runtimeOptions.providers = createDefaultProviderEntries(runtimeOptions);
     catalogWarmers = Object.entries(runtimeOptions.catalogLoaders).filter(([, loader]) => typeof loader === "function");
@@ -28276,9 +29165,21 @@ function apply(ctx, config = {}) {
       contextLogger(ctx, "dockyard-dsh").warn?.(error);
     });
   }
+  const requestedProviderIds = config.providers ?? runtime.listProviderIds();
+  const foreignProviderRoutes = () => {
+    try {
+      return new Set((ctx.llm?.listProviders?.() ?? []).map((provider) => provider?.id).filter(Boolean));
+    } catch {
+      return /* @__PURE__ */ new Set();
+    }
+  };
+  const isDuplicateAdapterError = (error) => error?.code === "DUPLICATE_ADAPTER" || /already registered/u.test(String(error?.message ?? ""));
+  const adapterHandles = [];
+  const ownedProviderIds = /* @__PURE__ */ new Set();
+  const skippedProviderIds = /* @__PURE__ */ new Set();
   const adapter = createDockyardLlmAdapter({
     runtime,
-    providerIds: config.providers ?? runtime.listProviderIds(),
+    providerIds: requestedProviderIds,
     // Only announced when a catalog's model set really changed, so the picker
     // is not re-listed on every poll.
     onCatalogChanged: () => {
@@ -28300,22 +29201,73 @@ function apply(ctx, config = {}) {
       }
     }
   });
-  const installAdapter = () => {
-    const result = ctx.llm.registerAdapter(adapter.providers(), adapter);
-    return typeof result?.dispose === "function" ? result.dispose.bind(result) : typeof result === "function" ? result : null;
+  const disposeOf = (result) => {
+    if (typeof result?.dispose === "function") return result.dispose.bind(result);
+    if (typeof result === "function") return result;
+    return null;
+  };
+  const registerProviderRoutes = (providerIds) => {
+    let remaining = providerIds.filter((providerId) => !ownedProviderIds.has(providerId));
+    while (remaining.length > 0) {
+      try {
+        const handle = disposeOf(ctx.llm.registerAdapter(remaining, adapter));
+        if (handle) adapterHandles.push(handle);
+        for (const providerId of remaining) {
+          ownedProviderIds.add(providerId);
+          skippedProviderIds.delete(providerId);
+        }
+        break;
+      } catch (error) {
+        if (!isDuplicateAdapterError(error)) throw error;
+        const foreign = foreignProviderRoutes();
+        const conflicting = remaining.filter((providerId) => foreign.has(providerId));
+        if (conflicting.length > 0) {
+          for (const providerId of conflicting) skippedProviderIds.add(providerId);
+          remaining = remaining.filter((providerId) => !foreign.has(providerId));
+          continue;
+        }
+        for (const providerId of remaining.splice(0)) {
+          try {
+            const handle = disposeOf(ctx.llm.registerAdapter([providerId], adapter));
+            if (handle) adapterHandles.push(handle);
+            ownedProviderIds.add(providerId);
+            skippedProviderIds.delete(providerId);
+          } catch (routeError) {
+            if (!isDuplicateAdapterError(routeError)) throw routeError;
+            skippedProviderIds.add(providerId);
+          }
+        }
+        break;
+      }
+    }
+  };
+  const disposeAdapter = () => {
+    for (const dispose of adapterHandles.splice(0).reverse()) {
+      try {
+        dispose();
+      } catch {
+      }
+    }
+    ownedProviderIds.clear();
   };
   if (typeof ctx.effect === "function") {
     ctx.effect(() => {
-      const disposeAdapter = installAdapter();
+      registerProviderRoutes(adapter.providers());
+      const settingsAvailable = typeof ctx.get === "function" ? ctx.get("settings") : ctx.settings;
+      if (skippedProviderIds.size > 0 && !settingsAvailable) {
+        contextLogger(ctx, "dockyard-dsh").warn?.(
+          `DSH \u5DF2\u6709\u5176\u4ED6\u9002\u914D\u5668\u5360\u7528 provider \u8DEF\u7531\uFF1A${[...skippedProviderIds].join(", ")}\uFF1B\u5DF2\u8DF3\u8FC7\u8FD9\u4E9B\u8DEF\u7531\uFF0C\u8BF7\u79FB\u9664 DSH \u81EA\u5B9A\u4E49\u670D\u52A1\u5546\u4E2D\u7684\u540C\u540D\u914D\u7F6E\u540E\u91CD\u542F\u3002`
+        );
+      }
       return () => {
         try {
-          disposeAdapter?.();
+          disposeAdapter();
         } catch {
         }
       };
     }, "dockyard-dsh: llm adapter");
   } else {
-    installAdapter();
+    registerProviderRoutes(adapter.providers());
   }
   if (typeof runtime.init === "function") {
     const notifyAdaptersUpdated = () => {
@@ -28351,6 +29303,41 @@ function apply(ctx, config = {}) {
       void nativeKeyPoolReady.catch((error) => {
         contextLogger(ctx, "dockyard-dsh").warn?.(error);
       });
+      const settings = typeof ctx.get === "function" ? ctx.get("settings") : ctx.settings;
+      if (skippedProviderIds.has("runcomputer") && settings) {
+        void migrateLegacyRuncomputerProfile({ settings, logger: contextLogger(ctx, "dockyard-dsh") }).then(async (result) => {
+          if (!result?.migrated) {
+            contextLogger(ctx, "dockyard-dsh").warn?.(
+              "DSH \u5DF2\u6709\u5176\u4ED6\u9002\u914D\u5668\u5360\u7528 provider \u8DEF\u7531\uFF1Aruncomputer\uFF1B\u5DF2\u8DF3\u8FC7\u8BE5\u8DEF\u7531\uFF0C\u8BF7\u79FB\u9664 DSH \u81EA\u5B9A\u4E49\u670D\u52A1\u5546\u4E2D\u7684\u540C\u540D\u914D\u7F6E\u540E\u91CD\u542F\u3002"
+            );
+            return;
+          }
+          for (let attempt = 0; attempt < 5 && !ownedProviderIds.has("runcomputer"); attempt += 1) {
+            if (attempt > 0) await new Promise((resolve2) => setTimeout(resolve2, 200));
+            try {
+              registerProviderRoutes(["runcomputer"]);
+            } catch {
+            }
+          }
+          if (ownedProviderIds.has("runcomputer")) {
+            try {
+              ctx.emit?.("llm/adapters-updated");
+              ctx.llm?.emitAdaptersUpdated?.();
+            } catch {
+            }
+          } else {
+            contextLogger(ctx, "dockyard-dsh").warn?.(
+              "Runcomputer \u65E7\u914D\u7F6E\u5DF2\u79FB\u9664\uFF0C\u4F46 DSH \u5C1A\u672A\u91CA\u653E\u8BE5\u8DEF\u7531\uFF1B\u8BF7\u91CD\u542F DSH \u751F\u6548\u3002"
+            );
+          }
+        }).catch((error) => {
+          contextLogger(ctx, "dockyard-dsh").warn?.(`Runcomputer \u8DEF\u7531\u63A5\u7BA1\u5931\u8D25\uFF1A${error?.message ?? error}`);
+        });
+      } else if (skippedProviderIds.size > 0) {
+        contextLogger(ctx, "dockyard-dsh").warn?.(
+          `DSH \u5DF2\u6709\u5176\u4ED6\u9002\u914D\u5668\u5360\u7528 provider \u8DEF\u7531\uFF1A${[...skippedProviderIds].join(", ")}\uFF1B\u5DF2\u8DF3\u8FC7\u8FD9\u4E9B\u8DEF\u7531\uFF0C\u8BF7\u79FB\u9664 DSH \u81EA\u5B9A\u4E49\u670D\u52A1\u5546\u4E2D\u7684\u540C\u540D\u914D\u7F6E\u540E\u91CD\u542F\u3002`
+        );
+      }
       const unregister = ctx.commands?.register?.(createDockyardCommand(service));
       void service.start().catch((error) => {
         contextLogger(ctx, "dockyard-dsh").error?.(error);
@@ -28379,7 +29366,7 @@ function apply(ctx, config = {}) {
                   return;
                 }
                 const filePath = join19(process.cwd(), "artifacts", cleanPath);
-                if (!existsSync11(filePath)) {
+                if (!existsSync12(filePath)) {
                   res.writeHead(404);
                   res.end("Not Found");
                   return;
@@ -28394,7 +29381,7 @@ function apply(ctx, config = {}) {
                   svg: "image/svg+xml"
                 };
                 const contentType = mimeTypes[ext] ?? "application/octet-stream";
-                const content = readFileSync10(filePath);
+                const content = readFileSync11(filePath);
                 res.writeHead(200, {
                   "Content-Type": contentType,
                   "Content-Length": content.length,

@@ -461,6 +461,7 @@ function providerDisplayName(providerId, manifest, t) {
   if (providerId === "antigravity") return "Antigravity";
   if (providerId === "minimax" || providerId === "minimax-cn") return "MiniMax";
   if (providerId === "workbuddy") return "WorkBuddy";
+  if (providerId === "runcomputer") return "Runcomputer";
   if (providerId === "deepseek" || providerId === "deepseek-official") return "DeepSeek";
   if (providerId === "openrouter") return "OpenRouter";
   if (providerId === "openrouter-free") return "OpenRouter Free";
@@ -2180,6 +2181,7 @@ function DockyardPopup({ providerId, provider, directory, modelDirectories, dire
       providerId === "antigravity" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.antigravityNote")) : null,
       providerId === "workbuddy" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.workbuddyNote")) : null,
       providerId === "minimax" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.minimaxNote")) : null,
+      providerId === "runcomputer" ? h("div", { className: "dockyard-dsh-account-note" }, text(t, "subscription.runcomputerNote")) : null,
       h("div", { className: "dockyard-dsh-toolbar" },
         h("button", { type: "button", className: "dockyard-dsh-action", disabled: busy, onClick: onOpenOverview }, text(t, "subscription.all")),
         h("button", { type: "button", className: "dockyard-dsh-action dockyard-dsh-action-primary", disabled: busy, onClick: () => controller.refresh(providerId) }, controlState.action === "refresh" ? text(t, "status.refreshing") : text(t, "native.refresh")),

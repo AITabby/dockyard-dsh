@@ -20,6 +20,7 @@ import { createOpencodeCatalogLoader, createOpencodeNativeExecutor } from "../..
 import { createCommandCodeCatalogLoader, createCommandCodeNativeExecutor } from "../../../modules/provider-commandcode/src/index.mjs";
 import { createHermesCatalogLoader, createHermesNativeExecutor } from "../../../modules/provider-hermes/src/index.mjs";
 import { createOpenRouterFreeCatalogLoader, createOpenRouterFreeNativeExecutor } from "../../../modules/provider-openrouter-free/src/index.mjs";
+import { createRuncomputerCatalogLoader, createRuncomputerNativeExecutor } from "../../../modules/provider-runcomputer/src/index.mjs";
 import { runCliCommand } from "../../providers/src/cli-agent-transport.mjs";
 import {
   createCodexDshCatalogLoader,
@@ -30,6 +31,7 @@ import { createDockyardCommand, DockyardDshService } from "./dockyard-service.mj
 import { createDockyardCredentialStore } from "./dockyard-credential-store.mjs";
 import { NativeKeyPoolHost } from "./native-key-pool-host.mjs";
 import { patchFakeIpVpnSupport } from "./vpn-ssrf-patch.mjs";
+import { migrateLegacyRuncomputerProfile } from "./runcomputer-profile-migration.mjs";
 
 // Ensure VPN / Fake-IP SSRF protection is patched as early as possible
 patchFakeIpVpnSupport();
@@ -95,6 +97,7 @@ export function apply(ctx, config = {}) {
       minimax: runtimeOptions.requestExecutors?.minimax ?? createMinimaxNativeExecutor(runtimeOptions.minimax ?? {}),
       workbuddy: runtimeOptions.requestExecutors?.workbuddy ?? createWorkBuddyNativeExecutor(runtimeOptions.workbuddy ?? {}),
       "croli-free": runtimeOptions.requestExecutors?.["croli-free"] ?? createCroliFreeNativeExecutor(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {}),
+      runcomputer: runtimeOptions.requestExecutors?.runcomputer ?? createRuncomputerNativeExecutor(runtimeOptions.runcomputer ?? {}),
     };
     runtimeOptions.catalogLoaders = {
       ...(runtimeOptions.catalogLoaders ?? {}),
@@ -118,6 +121,7 @@ export function apply(ctx, config = {}) {
       minimax: runtimeOptions.catalogLoaders?.minimax ?? createMinimaxCatalogLoader(runtimeOptions.minimax ?? {}),
       workbuddy: runtimeOptions.catalogLoaders?.workbuddy ?? createWorkBuddyCatalogLoader(runtimeOptions.workbuddy ?? {}),
       "croli-free": runtimeOptions.catalogLoaders?.["croli-free"] ?? createCroliFreeCatalogLoader(runtimeOptions["croli-free"] ?? runtimeOptions.croliFree ?? {}),
+      runcomputer: runtimeOptions.catalogLoaders?.runcomputer ?? createRuncomputerCatalogLoader(runtimeOptions.runcomputer ?? {}),
     };
     runtimeOptions.providers = createDefaultProviderEntries(runtimeOptions);
     catalogWarmers = Object.entries(runtimeOptions.catalogLoaders)
@@ -152,9 +156,30 @@ export function apply(ctx, config = {}) {
     });
   }
 
+  // DSH's adapter registry is all-or-nothing per registration: one route that
+  // another adapter already owns (for example a hand-written `llm-pi-ai`
+  // `runcomputer` profile that predates this plugin provider) makes
+  // registerAdapter() throw and would leave every Dockyard provider unrouted.
+  // Register what we own, skip only the conflicting route, and try to migrate
+  // the legacy Runcomputer profile so the route can be reclaimed. This also
+  // covers a route claimed between apply() and the effect running.
+  const requestedProviderIds = config.providers ?? runtime.listProviderIds();
+  const foreignProviderRoutes = () => {
+    try {
+      return new Set((ctx.llm?.listProviders?.() ?? []).map((provider) => provider?.id).filter(Boolean));
+    } catch {
+      return new Set();
+    }
+  };
+  const isDuplicateAdapterError = (error) => error?.code === "DUPLICATE_ADAPTER"
+    || /already registered/u.test(String(error?.message ?? ""));
+  const adapterHandles = [];
+  const ownedProviderIds = new Set();
+  const skippedProviderIds = new Set();
+
   const adapter = createDockyardLlmAdapter({
     runtime,
-    providerIds: config.providers ?? runtime.listProviderIds(),
+    providerIds: requestedProviderIds,
     // Only announced when a catalog's model set really changed, so the picker
     // is not re-listed on every poll.
     onCatalogChanged: () => {
@@ -175,22 +200,74 @@ export function apply(ctx, config = {}) {
       }
     },
   });
-  const installAdapter = () => {
-    const result = ctx.llm.registerAdapter(adapter.providers(), adapter);
+  const disposeOf = (result) => {
     // DSH may hand back a disposer for hot reload/unplug; keep it so the
     // effect can unregister instead of leaving a stale adapter behind.
-    return typeof result?.dispose === "function" ? result.dispose.bind(result)
-      : typeof result === "function" ? result : null;
+    if (typeof result?.dispose === "function") return result.dispose.bind(result);
+    if (typeof result === "function") return result;
+    return null;
+  };
+  const registerProviderRoutes = (providerIds) => {
+    let remaining = providerIds.filter((providerId) => !ownedProviderIds.has(providerId));
+    while (remaining.length > 0) {
+      try {
+        const handle = disposeOf(ctx.llm.registerAdapter(remaining, adapter));
+        if (handle) adapterHandles.push(handle);
+        for (const providerId of remaining) {
+          ownedProviderIds.add(providerId);
+          skippedProviderIds.delete(providerId);
+        }
+        break;
+      } catch (error) {
+        if (!isDuplicateAdapterError(error)) throw error;
+        const foreign = foreignProviderRoutes();
+        const conflicting = remaining.filter((providerId) => foreign.has(providerId));
+        if (conflicting.length > 0) {
+          for (const providerId of conflicting) skippedProviderIds.add(providerId);
+          remaining = remaining.filter((providerId) => !foreign.has(providerId));
+          continue;
+        }
+        // The conflicting route is not visible in listProviders() yet, so the
+        // failing batch cannot be narrowed. Register one route at a time so a
+        // single foreign route does not cost every other Dockyard provider.
+        for (const providerId of remaining.splice(0)) {
+          try {
+            const handle = disposeOf(ctx.llm.registerAdapter([providerId], adapter));
+            if (handle) adapterHandles.push(handle);
+            ownedProviderIds.add(providerId);
+            skippedProviderIds.delete(providerId);
+          } catch (routeError) {
+            if (!isDuplicateAdapterError(routeError)) throw routeError;
+            skippedProviderIds.add(providerId);
+          }
+        }
+        break;
+      }
+    }
+  };
+  const disposeAdapter = () => {
+    for (const dispose of adapterHandles.splice(0).reverse()) {
+      try { dispose(); } catch { /* one failing dispose must not break teardown */ }
+    }
+    ownedProviderIds.clear();
   };
   if (typeof ctx.effect === "function") {
     ctx.effect(() => {
-      const disposeAdapter = installAdapter();
-      return () => {
-        try { disposeAdapter?.(); } catch { /* one failing dispose must not break teardown */ }
-      };
+      registerProviderRoutes(adapter.providers());
+      // When the settings service is not mounted yet (or at all), the
+      // migration in the service effect cannot run, so report the skipped
+      // route here instead of staying silent.
+      const settingsAvailable = typeof ctx.get === "function" ? ctx.get("settings") : ctx.settings;
+      if (skippedProviderIds.size > 0 && !settingsAvailable) {
+        contextLogger(ctx, "dockyard-dsh").warn?.(
+          `DSH 已有其他适配器占用 provider 路由：${[...skippedProviderIds].join(", ")}；`
+          + "已跳过这些路由，请移除 DSH 自定义服务商中的同名配置后重启。",
+        );
+      }
+      return () => { try { disposeAdapter(); } catch { /* ignore */ } };
     }, "dockyard-dsh: llm adapter");
   } else {
-    installAdapter();
+    registerProviderRoutes(adapter.providers());
   }
 
   // The runtime is the source of truth for DSH itself. Commands, the native
@@ -234,6 +311,49 @@ export function apply(ctx, config = {}) {
       void nativeKeyPoolReady.catch((error) => {
         contextLogger(ctx, "dockyard-dsh").warn?.(error);
       });
+      // A hand-written llm-pi-ai `runcomputer` profile claims the same route
+      // and would block this plugin's adapter registration. DSH's settings
+      // service is only reachable inside the active fiber, so the cleanup runs
+      // here, then the skipped route can be claimed.
+      const settings = typeof ctx.get === "function" ? ctx.get("settings") : ctx.settings;
+      if (skippedProviderIds.has("runcomputer") && settings) {
+        void migrateLegacyRuncomputerProfile({ settings, logger: contextLogger(ctx, "dockyard-dsh") })
+          .then(async (result) => {
+            if (!result?.migrated) {
+              contextLogger(ctx, "dockyard-dsh").warn?.(
+                "DSH 已有其他适配器占用 provider 路由：runcomputer；"
+                + "已跳过该路由，请移除 DSH 自定义服务商中的同名配置后重启。",
+              );
+              return;
+            }
+            // The pi-ai adapter releases its route when the profile update is
+            // applied; retry briefly so the reclaimed route is picked up.
+            for (let attempt = 0; attempt < 5 && !ownedProviderIds.has("runcomputer"); attempt += 1) {
+              if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 200));
+              try {
+                registerProviderRoutes(["runcomputer"]);
+              } catch {}
+            }
+            if (ownedProviderIds.has("runcomputer")) {
+              try {
+                ctx.emit?.("llm/adapters-updated");
+                ctx.llm?.emitAdaptersUpdated?.();
+              } catch {}
+            } else {
+              contextLogger(ctx, "dockyard-dsh").warn?.(
+                "Runcomputer 旧配置已移除，但 DSH 尚未释放该路由；请重启 DSH 生效。",
+              );
+            }
+          })
+          .catch((error) => {
+            contextLogger(ctx, "dockyard-dsh").warn?.(`Runcomputer 路由接管失败：${error?.message ?? error}`);
+          });
+      } else if (skippedProviderIds.size > 0) {
+        contextLogger(ctx, "dockyard-dsh").warn?.(
+          `DSH 已有其他适配器占用 provider 路由：${[...skippedProviderIds].join(", ")}；`
+          + "已跳过这些路由，请移除 DSH 自定义服务商中的同名配置后重启。",
+        );
+      }
       const unregister = ctx.commands?.register?.(createDockyardCommand(service));
       void service.start().catch((error) => {
         contextLogger(ctx, "dockyard-dsh").error?.(error);
