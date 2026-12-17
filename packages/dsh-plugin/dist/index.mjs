@@ -22316,7 +22316,7 @@ import { createHash as createHash14 } from "node:crypto";
 import { existsSync as existsSync8, readFileSync as readFileSync7, readdirSync as readdirSync3, writeFileSync as writeFileSync4 } from "node:fs";
 import os3 from "node:os";
 import path2 from "node:path";
-var MINIMAX_CODE_SIGNIN_BASE = "https://agent.minimax.cn/minimax-cloud/api/v1/signin";
+var MINIMAX_CODE_SIGNIN_BASE = "https://code.minimax.cn/minimax-cloud/api/v1/signin";
 var MINIMAX_CODE_SIGN_SECRET = "I*7Cf%WZ#S&%1RlZJ&C2";
 var MINIMAX_CODE_OAUTH_CLIENT_ID = "mcode-public";
 var MINIMAX_CODE_OAUTH_SCOPE = "agent.default";

@@ -9,7 +9,10 @@ import { assertSecureEndpointUrl, fetchJson } from "../../../packages/providers/
 // ~/.minimax/auth/<buildEnv>/<region>/mcode-public/auth.json. Its `mmoat_`
 // access token is what the daily check-in panel asks for — the Token Plan
 // API key the MiniMax provider normally uses cannot read or claim it.
-export const MINIMAX_CODE_SIGNIN_BASE = "https://agent.minimax.cn/minimax-cloud/api/v1/signin";
+// The MiniMax Code desktop page sends its signed check-in calls to
+// code.minimax.cn. agent.minimax.cn keeps a separate check-in state, so a
+// claim there never shows up in the MiniMax Code app's daily check-in panel.
+export const MINIMAX_CODE_SIGNIN_BASE = "https://code.minimax.cn/minimax-cloud/api/v1/signin";
 export const MINIMAX_CODE_SIGN_SECRET = "I*7Cf%WZ#S&%1RlZJ&C2";
 export const MINIMAX_CODE_OAUTH_CLIENT_ID = "mcode-public";
 export const MINIMAX_CODE_OAUTH_SCOPE = "agent.default";

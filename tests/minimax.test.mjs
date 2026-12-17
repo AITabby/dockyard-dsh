@@ -507,6 +507,25 @@ test("minimaxCodeSigninHeaders signs the check-in call like the desktop page", (
   assert.match(headers["x-signature"], /^[0-9a-f]{32}$/u);
 });
 
+test("claimMinimaxCodeDailyCheckin uses the MiniMax Code desktop page's sign-in host", async () => {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(String(url));
+    return jsonResponse({
+      data: { days: [{ day_no: 1, points: 400, status: 3, is_today: true }] },
+      base_resp: { status_code: 0 },
+    });
+  };
+  const result = await claimMinimaxCodeDailyCheckin({
+    session: { accessToken: "mmoat_x", expiresAtMs: Date.now() + 3600_000 },
+    fetchImpl,
+    now: new Date(),
+  });
+  assert.equal(result.checkedIn, true);
+  assert.equal(urls.length, 1);
+  assert.ok(urls[0].startsWith("https://code.minimax.cn/minimax-cloud/api/v1/signin/"));
+});
+
 test("claimMinimaxCodeDailyCheckin claims only when today is claimable", async () => {
   const calls = [];
   const fetchImpl = async (url, init) => {
