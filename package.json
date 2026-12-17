@@ -1,6 +1,6 @@
 {
   "name": "@dockyard-dsh/plugin",
-  "version": "0.1.54",
+  "version": "0.1.55",
   "description": "A native account-pool and provider plugin for DeepSeek Harness (macOS and Windows).",
   "license": "MIT",
   "type": "module",

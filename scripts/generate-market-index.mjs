@@ -97,6 +97,7 @@ const RELEASE_HISTORY = [
   // 0.1.17 was never published: its local commit embedded OAuth credentials and
   // was rewritten into the 0.1.18 release before being pushed. Do not list a
   // version whose commit does not exist on the remote.
+  { version: "0.1.54", publishTimestamp: 1797415661, commit: "a503ae4294ee229d9831334bbb54410a950bb0e8" },
   { version: "0.1.53", publishTimestamp: 1797407761, commit: "7ca0a30a3b0c54953ee3f0177e1419dcfd84022a" },
   { version: "0.1.52", publishTimestamp: 1797404476, commit: "f5d19035f98779ca27676ab89b71237eedb54f06" },
   { version: "0.1.51", publishTimestamp: 1797321116, commit: "a8cb81fa08cd88ae02aa10f7afe5be53b397a971" },
