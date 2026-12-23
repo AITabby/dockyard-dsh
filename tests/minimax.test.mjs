@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +16,7 @@ import {
   discoverMinimaxKeysFromDshCredentials,
   loadMinimaxCodeSessions,
   minimaxCodeSigninHeaders,
+  minimaxCodeSigninQuery,
   minimaxQuotaWindows,
   parseMinimaxCatalog,
   refreshMinimaxCodeSession,
@@ -507,6 +509,30 @@ test("minimaxCodeSigninHeaders signs the check-in call like the desktop page", (
   assert.match(headers["x-signature"], /^[0-9a-f]{32}$/u);
 });
 
+test("minimaxCodeSigninHeaders computes the desktop yy hash", () => {
+  const pathQuery = "/minimax-cloud/api/v1/signin/status?device_platform=web&biz_id=3&app_id=3001&version_code=22201&unix=1797956435000&timezone_offset=28800&is_desktop=1&desktop_version=3.1.29&sys_language=zh&lang=zh&uuid=c33e1f2c-cd72-4371-b971-07aa9edbec6b&device_id=97871964&os_name=macOS&browser_name=Chrome&device_memory=16&cpu_core_num=8&browser_language=zh-CN&browser_platform=MacIntel&user_id=494051146054832137&op_ticket=undefined&screen_width=1512&screen_height=982&token=null&client=desktop";
+  const headers = minimaxCodeSigninHeaders({ accessToken: "mmoat_x" }, {
+    nowSeconds: 1797956435,
+    body: "",
+    method: "GET",
+    pathQuery,
+    timeMs: 1797956435000,
+  });
+  assert.equal(headers.yy, "6c006132f724218f9730c2e0009b726e");
+});
+
+test("minimaxCodeSigninQuery carries the desktop client's check-in parameters", () => {
+  const query = minimaxCodeSigninQuery({
+    session: { recordKey: "minimax-record" },
+    nowMs: 1700000000000,
+  });
+  assert.match(query, /device_platform=web/u);
+  assert.match(query, /unix=1700000000000/u);
+  assert.match(query, /op_ticket=undefined/u);
+  assert.match(query, /token=null/u);
+  assert.match(query, /client=desktop/u);
+});
+
 test("claimMinimaxCodeDailyCheckin uses the MiniMax Code desktop page's sign-in host", async () => {
   const urls = [];
   const fetchImpl = async (url) => {
@@ -529,21 +555,39 @@ test("claimMinimaxCodeDailyCheckin uses the MiniMax Code desktop page's sign-in 
 test("claimMinimaxCodeDailyCheckin claims only when today is claimable", async () => {
   const calls = [];
   const fetchImpl = async (url, init) => {
-    calls.push({ url: String(url), method: init.method });
+    calls.push({ url: String(url), method: init.method, headers: init.headers });
     if (String(url).includes("/signin/status")) {
       return jsonResponse({ data: { days: [{ day_no: 4, points: 1000, status: 2, is_today: true }] }, base_resp: { status_code: 0 } });
     }
-    return jsonResponse({ data: { claim_result: 1, day_no: 4, points: 1000 }, base_resp: { status_code: 0 } });
+    return jsonResponse({
+      data: {
+        claim_result: 1,
+        day_no: 4,
+        points: 1000,
+        panel: { days: [{ day_no: 4, points: 1000, status: 3, is_today: true }] },
+      },
+      base_resp: { status_code: 0 },
+    });
   };
   const result = await claimMinimaxCodeDailyCheckin({
     session: { accessToken: "mmoat_x", expiresAtMs: Date.now() + 3600_000 },
     fetchImpl,
-    now: new Date(),
+    now: new Date(1700000000000),
   });
   assert.equal(result.claimed, true);
   assert.equal(result.checkedIn, true);
   assert.equal(result.streakDays, 4);
   assert.equal(calls.filter((call) => call.method === "POST").length, 1);
+  const statusCall = calls.find((call) => call.method === "GET");
+  assert.match(statusCall.url, /device_platform=web/u);
+  assert.match(statusCall.url, /op_ticket=undefined/u);
+  assert.match(statusCall.url, /token=null/u);
+  assert.match(statusCall.headers.yy, /^[0-9a-f]{32}$/u);
+  const statusUrl = new URL(statusCall.url);
+  const expectedYy = createHash("md5")
+    .update(`${encodeURIComponent(statusUrl.pathname + statusUrl.search)}_{}${createHash("md5").update("1700000000000").digest("hex")}ooui`)
+    .digest("hex");
+  assert.equal(statusCall.headers.yy, expectedYy);
 
   const alreadyCalls = [];
   const already = await claimMinimaxCodeDailyCheckin({
@@ -556,6 +600,31 @@ test("claimMinimaxCodeDailyCheckin claims only when today is claimable", async (
   assert.equal(already.checkedIn, true);
   assert.equal(already.claimed, false);
   assert.equal(alreadyCalls.filter((url) => url.includes("/claim")).length, 0);
+});
+
+test("claimMinimaxCodeDailyCheckin rejects a claim that did not stick", async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).includes("/signin/status")) {
+      return jsonResponse({ data: { days: [{ day_no: 4, points: 1000, status: 2, is_today: true }] }, base_resp: { status_code: 0 } });
+    }
+    return jsonResponse({
+      data: {
+        claim_result: 1,
+        day_no: 4,
+        points: 1000,
+        panel: { days: [{ day_no: 4, points: 1000, status: 2, is_today: true }] },
+      },
+      base_resp: { status_code: 0 },
+    });
+  };
+  const result = await claimMinimaxCodeDailyCheckin({
+    session: { accessToken: "mmoat_x", expiresAtMs: Date.now() + 3600_000 },
+    fetchImpl,
+    now: new Date(),
+  });
+  assert.equal(result.checkedIn, false);
+  assert.equal(result.claimed, false);
+  assert.match(result.error, /未生效/u);
 });
 
 test("refreshMinimaxCodeSession refreshes an expiring MiniMax Code access token", async () => {

@@ -45,6 +45,7 @@ export {
   claimMinimaxCodeDailyCheckin,
   loadMinimaxCodeSessions,
   minimaxCodeSigninHeaders,
+  minimaxCodeSigninQuery,
   persistMinimaxCodeSession,
   refreshMinimaxCodeSession,
 } from "./minimax-code-auth.mjs";

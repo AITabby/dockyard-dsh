@@ -222,22 +222,82 @@ export function persistMinimaxCodeSession(session, updated) {
   return true;
 }
 
-/**
- * MiniMax Code's web page signs its check-in calls: x-signature is
- * md5(seconds + secret + body), where the body is "" for GET and "{}" for
- * the claim POST. The server does not always enforce it, but the client sends
- * it and we match the client.
- */
-export function minimaxCodeSigninHeaders(session, { nowSeconds = Math.floor(Date.now() / 1000), body = "" } = {}) {
-  const timestamp = String(nowSeconds);
-  const signature = createHash("md5").update(`${timestamp}${MINIMAX_CODE_SIGN_SECRET}${body}`).digest("hex");
+function md5(value) {
+  return createHash("md5").update(String(value)).digest("hex");
+}
+
+function minimaxCodeDeviceIdentity(session) {
+  const seed = String(session?.recordKey || session?.authFile || "dockyard-dsh");
+  const digest = createHash("sha256").update(seed).digest("hex");
   return {
+    uuid: `${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`,
+    deviceId: String(10000000 + (Number.parseInt(digest.slice(0, 8), 16) % 90000000)),
+  };
+}
+
+/**
+ * The desktop page sends the Electron client's device query parameters on
+ * every signed check-in call. The `yy` header is an md5 over this exact
+ * path+query (including the literal `undefined`/`null` values the page puts
+ * in the query string), so keep the parameter order.
+ */
+export function minimaxCodeSigninQuery({ session, nowMs = Math.floor(Date.now() / 1000) * 1000 } = {}) {
+  const { uuid, deviceId } = minimaxCodeDeviceIdentity(session);
+  const now = new Date(nowMs);
+  return new URLSearchParams([
+    ["device_platform", "web"],
+    ["biz_id", "3"],
+    ["app_id", "3001"],
+    ["version_code", "22201"],
+    ["unix", String(nowMs)],
+    ["timezone_offset", String(-now.getTimezoneOffset() * 60)],
+    ["is_desktop", "1"],
+    ["desktop_version", "3.1.29"],
+    ["sys_language", "zh"],
+    ["lang", "zh"],
+    ["uuid", uuid],
+    ["device_id", deviceId],
+    ["os_name", "macOS"],
+    ["browser_name", "Chrome"],
+    ["device_memory", "16"],
+    ["cpu_core_num", "8"],
+    ["browser_language", "zh-CN"],
+    ["browser_platform", "MacIntel"],
+    ["user_id", "0"],
+    ["op_ticket", "undefined"],
+    ["screen_width", "1512"],
+    ["screen_height", "982"],
+    ["token", "null"],
+    ["client", "desktop"],
+  ]).toString();
+}
+
+/**
+ * MiniMax Code's page signs its check-in calls with two hashes: x-signature is
+ * md5(seconds + secret + body), and yy is md5(encodeURIComponent(path+query)
+ * + "_" + body + md5(timeMs) + "ooui"). The desktop client sends both.
+ */
+export function minimaxCodeSigninHeaders(session, {
+  nowSeconds = Math.floor(Date.now() / 1000),
+  body = "",
+  method = "GET",
+  pathQuery = null,
+  timeMs = null,
+} = {}) {
+  const timestamp = String(nowSeconds);
+  const headers = {
     Accept: "application/json",
     "Content-Type": "application/json",
     Authorization: `Bearer ${session.accessToken}`,
     "x-timestamp": timestamp,
-    "x-signature": signature,
+    "x-signature": md5(`${timestamp}${MINIMAX_CODE_SIGN_SECRET}${body}`),
   };
+  if (pathQuery) {
+    const yyTime = Number.isFinite(timeMs) ? timeMs : Number(timestamp) * 1000;
+    const yyBody = String(method).toLowerCase() === "post" ? (body || "{}") : "{}";
+    headers.yy = md5(`${encodeURIComponent(pathQuery)}_${yyBody}${md5(yyTime)}ooui`);
+  }
+  return headers;
 }
 
 /**
@@ -261,13 +321,26 @@ export async function claimMinimaxCodeDailyCheckin({
     throw expired;
   }
   const base = String(signinBase).replace(/\/+$/u, "");
+  const timeMs = Math.floor(monthNow.getTime() / 1000) * 1000;
+  const nowSeconds = Math.floor(timeMs / 1000);
+  const query = minimaxCodeSigninQuery({ session, nowMs: timeMs });
   const call = async (method, pathName, bodyText) => {
-    const headers = minimaxCodeSigninHeaders(session, {
-      nowSeconds: Math.floor(monthNow.getTime() / 1000),
-      body: bodyText,
-    });
+    const url = new URL(`${base}${pathName}?${query}`);
+    const pathQuery = `${url.pathname}${url.search}`;
+    const headers = {
+      ...minimaxCodeSigninHeaders(session, {
+        nowSeconds,
+        body: bodyText,
+        method,
+        pathQuery,
+        timeMs,
+      }),
+      Origin: url.origin,
+      Referer: `${url.origin}/`,
+      "User-Agent": "MiniMaxAgent Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) MiniMax/3.1.29 Chrome/148.0.7778.280 Safari/537.36",
+    };
     const { body } = await fetchJson(
-      `${base}${pathName}?timezone_id=Asia%2FShanghai`,
+      url.toString(),
       { method, headers, ...(bodyText ? { body: bodyText } : {}) },
       { timeoutMs, fetchImpl },
     );
@@ -301,6 +374,19 @@ export async function claimMinimaxCodeDailyCheckin({
   const claimData = await call("POST", "/claim", "{}");
   const claimResult = Number(claimData?.claim_result);
   if (claimResult === 1 || claimResult === 2) {
+    const panelDays = Array.isArray(claimData?.panel?.days) ? claimData.panel.days : null;
+    const claimedToday = panelDays?.find((day) => day?.is_today === true) ?? null;
+    if (panelDays && Number(claimedToday?.status) !== 3) {
+      return {
+        active: true,
+        checkedIn: false,
+        claimed: false,
+        streakDays: dayNo,
+        dailyCredit: points,
+        todayCredit: 0,
+        error: `MiniMax Code 签到未生效（今日状态 ${claimedToday?.status ?? "unknown"}）`,
+      };
+    }
     return {
       active: true,
       checkedIn: true,
